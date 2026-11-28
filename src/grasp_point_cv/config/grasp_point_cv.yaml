@@ -1,0 +1,22 @@
+grasp_point_cv:
+  ros__parameters:
+    # Topics and output frame
+    color_topic: /camera/camera/color/image_raw
+    depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    camera_info_topic: /camera/camera/color/camera_info
+    frame_id: camera_color_optical_frame
+
+    # Circle detection (GaussianBlur + HoughCircles)
+    hough:
+      blur_kernel: 5              # odd
+      dp: 1.0
+      min_dist_ratio: 0.0625      # 1/16 of the image height
+      canny_threshold: 100.0      # param1
+      accumulator_threshold: 60.0 # param2: lower = more circles
+      min_radius: 25              # px
+      max_radius: 60              # px
+
+    # Depth
+    depth_window: 5               # median over 5x5 pixels
+    fixed_z: 0.0                  # > 0: use this Z instead of the camera (bag without depth)
+    max_sync_dt: 0.1              # s, max color/depth time difference
