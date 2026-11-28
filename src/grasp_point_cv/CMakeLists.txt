@@ -7,20 +7,23 @@ find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
-find_package(tf2 REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(grasp_point_cv_interfaces REQUIRED)
 
+# Pure logic (OpenCV only, no ROS): Hough, median depth, pinhole.
 add_library(grasp_point_cv_core src/grasp_point_cv.cpp)
 target_include_directories(grasp_point_cv_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(grasp_point_cv_core ${OpenCV_LIBS})
 
-add_executable(grasp_point_cv_node src/grasp_point_cv_node.cpp)
+# ROS node: the ROS layer + main, linked to the pure logic.
+add_executable(grasp_point_cv_node
+  src/grasp_point_cv_ros.cpp
+  src/grasp_point_cv_node.cpp)
 ament_target_dependencies(grasp_point_cv_node
-  rclcpp sensor_msgs geometry_msgs std_msgs cv_bridge tf2 grasp_point_cv_interfaces)
-target_link_libraries(grasp_point_cv_node ${OpenCV_LIBS})
+  rclcpp sensor_msgs geometry_msgs std_msgs cv_bridge grasp_point_cv_interfaces)
+target_link_libraries(grasp_point_cv_node grasp_point_cv_core)
 
 install(TARGETS grasp_point_cv_node DESTINATION lib/${PROJECT_NAME})
 
