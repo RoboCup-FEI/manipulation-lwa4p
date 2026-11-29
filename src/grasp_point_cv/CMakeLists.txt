@@ -26,6 +26,6 @@ ament_target_dependencies(grasp_point_cv_node
 target_link_libraries(grasp_point_cv_node grasp_point_cv_core)
 
 install(TARGETS grasp_point_cv_node DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 ament_package()
