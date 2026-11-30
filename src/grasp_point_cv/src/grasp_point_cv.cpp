@@ -2,12 +2,37 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
 
 namespace grasp_point_cv
 {
+
+std::string validate_settings(const HoughParams & hough, int depth_window)
+{
+  if (hough.blur_kernel <= 0 || hough.blur_kernel % 2 == 0) {
+    return "hough.blur_kernel must be odd and > 0, got " + std::to_string(hough.blur_kernel);
+  }
+  if (hough.dp <= 0.0) {
+    return "hough.dp must be > 0, got " + std::to_string(hough.dp);
+  }
+  if (hough.min_dist_ratio <= 0.0) {
+    return "hough.min_dist_ratio must be > 0, got " + std::to_string(hough.min_dist_ratio);
+  }
+  if (hough.canny_threshold <= 0.0 || hough.accumulator_threshold <= 0.0) {
+    return "hough.canny_threshold and hough.accumulator_threshold must be > 0";
+  }
+  if (hough.min_radius < 0 || hough.min_radius > hough.max_radius) {
+    return "need 0 <= hough.min_radius <= hough.max_radius, got " +
+           std::to_string(hough.min_radius) + " and " + std::to_string(hough.max_radius);
+  }
+  if (depth_window <= 0 || depth_window % 2 == 0) {
+    return "depth_window must be odd and > 0, got " + std::to_string(depth_window);
+  }
+  return "";
+}
 
 std::vector<cv::Vec3f> detect_circles(const cv::Mat & bgr, const HoughParams & params)
 {

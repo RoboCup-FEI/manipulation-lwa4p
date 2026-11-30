@@ -3,6 +3,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,18 @@ GraspPointCvNode::GraspPointCvNode(const rclcpp::NodeOptions & options)
   depth_window_ = declare_parameter<int>("depth_window", depth_window_);
   fixed_z_ = declare_parameter<double>("fixed_z", fixed_z_);  // > 0: stub for a bag without depth
   max_sync_dt_ = declare_parameter<double>("max_sync_dt", max_sync_dt_);  // s
+
+  // Refuse to start with settings that would crash OpenCV or give wrong scores.
+  std::string error = validate_settings(hough_, depth_window_);
+  if (error.empty() && max_sync_dt_ <= 0.0) {
+    error = "max_sync_dt must be > 0, got " + std::to_string(max_sync_dt_);
+  }
+  if (error.empty() && fixed_z_ < 0.0) {
+    error = "fixed_z must be >= 0 (0 = use the camera depth), got " + std::to_string(fixed_z_);
+  }
+  if (!error.empty()) {
+    throw std::invalid_argument("invalid parameter: " + error);
+  }
 
   color_sub_ = create_subscription<Image>(
     color_topic, 10, std::bind(&GraspPointCvNode::color_callback, this, std::placeholders::_1));

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -43,6 +44,11 @@ struct Candidate
   int valid_pixels = 0;
   float score = 0.0f;  // higher = better
 };
+
+// Checks the settings before they reach OpenCV. Returns "" if they are valid,
+// otherwise the reason. GaussianBlur needs an odd kernel; median_depth needs an odd
+// window > 0 (an even one is read as the next odd size and breaks the score).
+std::string validate_settings(const HoughParams & hough, int depth_window);
 
 std::vector<cv::Vec3f> detect_circles(const cv::Mat & bgr, const HoughParams & params);
 
