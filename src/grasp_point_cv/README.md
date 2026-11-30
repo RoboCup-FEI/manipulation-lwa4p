@@ -1,21 +1,20 @@
 # grasp_point_cv
 
 Grasp candidates from a RealSense RGB-D camera without neural networks.
-The node finds round objects with `cv::HoughCircles`, takes the median depth
-around each centre and returns 3D points through a ROS 2 service.
+The node finds round objects with `cv::HoughCircles`, takes the median depth around each centre and returns 3D points through a ROS 2 service.
 
 ## Interface
 
 - Service `/grasp_point_cv/get_grasp_candidates` (`grasp_point_cv_interfaces/srv/GetGraspCandidates`).
 - Subscribes to:
   - `/camera/camera/color/image_raw` (`sensor_msgs/Image`)
-  - `/camera/camera/aligned_depth_to_color/image_raw` (`sensor_msgs/Image`, 16UC1, mm)
+  - `/camera/camera/aligned_depth_to_color/image_raw` (`sensor_msgs/Image`, 16UC1 in mm, or 32FC1 in m from a simulator)
   - `/camera/camera/color/camera_info` (`sensor_msgs/CameraInfo`)
 - Publishes `/grasp_point_cv/debug_image` (`sensor_msgs/Image`, circles drawn, on each call).
 
-The response holds the candidates best first: positions in metres in
-`camera_color_optical_frame`, stamped with the capture time of the colour image,
-orientation identity (a circle has no rotation), and a score per candidate.
+The response holds the candidates best first, with a score per candidate.
+Positions are in metres in `camera_color_optical_frame`, stamped with the capture time of the colour image.
+The orientation is identity, because a circle has no rotation.
 
 ## Build
 
@@ -60,13 +59,14 @@ The debug image is in `rqt_image_view` on `/grasp_point_cv/debug_image`.
 
 ## Parameters
 
-All parameters are in [config/grasp_point_cv.yaml](config/grasp_point_cv.yaml):
-topics, Hough settings, depth window, colour/depth sync tolerance.
-The launch file reads the installed copy, so after editing run `colcon build`
-(it only copies the file, nothing is compiled) and restart.
+All parameters are in [config/grasp_point_cv.yaml](config/grasp_point_cv.yaml): topics, Hough settings, depth window, colour/depth sync tolerance.
+The launch file reads the installed copy, so after editing run `colcon build` (it only copies the file, nothing is compiled) and restart.
 To try other values without touching the package, pass your own file:
 `ros2 launch grasp_point_cv grasp_point_cv.launch.py params_file:=/path/to/params.yaml`.
 For a bag without depth, set `fixed_z` to the distance in metres.
+
+The node checks the parameters at start and refuses to start with invalid ones, logging the reason.
+`hough.blur_kernel` and `depth_window` must be odd and positive, `hough.min_radius` must not exceed `hough.max_radius`, and `hough.dp`, the thresholds and `max_sync_dt` must be positive.
 
 ## Code layout
 

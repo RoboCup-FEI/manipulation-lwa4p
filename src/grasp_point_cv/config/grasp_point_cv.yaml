@@ -8,7 +8,7 @@ grasp_point_cv:
 
     # Circle detection (GaussianBlur + HoughCircles)
     hough:
-      blur_kernel: 5              # odd
+      blur_kernel: 5              # odd, > 0
       dp: 1.0
       min_dist_ratio: 0.0625      # 1/16 of the image height
       canny_threshold: 100.0      # param1
@@ -17,6 +17,6 @@ grasp_point_cv:
       max_radius: 60              # px
 
     # Depth
-    depth_window: 5               # median over 5x5 pixels
+    depth_window: 5               # odd, > 0: median over 5x5 pixels
     fixed_z: 0.0                  # > 0: use this Z instead of the camera (bag without depth)
     max_sync_dt: 0.1              # s, max color/depth time difference
