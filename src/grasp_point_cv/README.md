@@ -68,8 +68,20 @@ For a bag without depth, set `fixed_z` to the distance in metres.
 The node checks the parameters at start and refuses to start with invalid ones, logging the reason.
 `hough.blur_kernel` and `depth_window` must be odd and positive, `hough.min_radius` must not exceed `hough.max_radius`, and `hough.dp`, the thresholds and `max_sync_dt` must be positive.
 
+## Tests
+
+The unit tests check the logic on synthetic images, without a camera:
+
+```bash
+colcon test --packages-select grasp_point_cv --event-handlers console_direct+
+colcon test-result --verbose
+```
+
+`colcon test` also runs the ament linters (cpplint, uncrustify, flake8 and others).
+
 ## Code layout
 
 - `include/grasp_point_cv/grasp_point_cv.hpp`, `src/grasp_point_cv.cpp`: the math (Hough, median depth, pinhole), OpenCV only, no ROS.
 - `include/grasp_point_cv/grasp_point_cv_ros.hpp`, `src/grasp_point_cv_ros.cpp`: the node class (subscriptions, service, parameters).
 - `src/grasp_point_cv_node.cpp`: `main`.
+- `test/test_grasp_point_cv.cpp`: gtest unit tests of the logic.

@@ -33,6 +33,11 @@ if(BUILD_TESTING)
   # No copyright headers in this repository (the MIT license is in LICENSE).
   set(ament_cmake_copyright_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
+
+  # Unit tests of the pure logic (no ROS needed at runtime).
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_grasp_point_cv test/test_grasp_point_cv.cpp)
+  target_link_libraries(test_grasp_point_cv grasp_point_cv_core)
 endif()
 
 ament_package()
