@@ -1,6 +1,7 @@
 #include "grasp_point_cv/grasp_point_cv_ros.hpp"
 
 #include <cmath>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -9,7 +10,9 @@
 
 #include <cv_bridge/cv_bridge.hpp>
 #include <geometry_msgs/msg/pose.hpp>
+#include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
+#include <sensor_msgs/image_encodings.hpp>
 #include <std_msgs/msg/header.hpp>
 
 namespace grasp_point_cv
@@ -73,15 +76,42 @@ GraspPointCvNode::GraspPointCvNode(const rclcpp::NodeOptions & options)
 
 void GraspPointCvNode::color_callback(const Image::SharedPtr msg)
 {
+  cv::Mat image;
+  try {
+    image = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::BGR8)->image;
+  } catch (const std::exception & e) {
+    // An exception here would stop spin() and the whole node: skip the frame instead.
+    RCLCPP_ERROR_THROTTLE(
+      get_logger(), *get_clock(), 5000, "color image (%s) skipped: %s", msg->encoding.c_str(),
+      e.what());
+    return;
+  }
   std::lock_guard<std::mutex> lock(mutex_);
-  latest_rgb_ = cv_bridge::toCvCopy(msg, "bgr8")->image;
+  latest_rgb_ = image;
   latest_rgb_stamp_ = msg->header.stamp;
 }
 
 void GraspPointCvNode::depth_callback(const Image::SharedPtr msg)
 {
+  cv::Mat depth_mm;
+  try {
+    if (msg->encoding == sensor_msgs::image_encodings::TYPE_32FC1) {
+      // Simulated cameras publish metres as float; the logic expects 16UC1 millimetres.
+      cv::Mat depth_m = cv_bridge::toCvCopy(msg)->image;
+      cv::patchNaNs(depth_m, 0.0);         // NaN = no depth -> 0
+      depth_m.setTo(0.0, depth_m > 65.0);  // inf or beyond the 16-bit range -> 0
+      depth_m.convertTo(depth_mm, CV_16UC1, 1000.0);
+    } else {
+      depth_mm = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::TYPE_16UC1)->image;
+    }
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR_THROTTLE(
+      get_logger(), *get_clock(), 5000, "depth image (%s) skipped: %s", msg->encoding.c_str(),
+      e.what());
+    return;
+  }
   std::lock_guard<std::mutex> lock(mutex_);
-  latest_depth_ = cv_bridge::toCvCopy(msg, "16UC1")->image;
+  latest_depth_ = depth_mm;
   latest_depth_stamp_ = msg->header.stamp;
 }
 
@@ -154,6 +184,14 @@ void GraspPointCvNode::handle_get_grasp_candidates(
     const double dt = std::abs((rclcpp::Time(rgb_stamp) - rclcpp::Time(depth_stamp)).seconds());
     if (dt > max_sync_dt_) {
       response->message = "color and depth not synchronized, dt = " + std::to_string(dt) + " s";
+      return;
+    }
+    if (depth_image.size() != image.size()) {
+      // Without align_depth the depth pixel (u, v) is not the color pixel (u, v): wrong Z.
+      response->message = "color " + std::to_string(image.cols) + "x" + std::to_string(image.rows) +
+                          " and depth " + std::to_string(depth_image.cols) + "x" +
+                          std::to_string(depth_image.rows) +
+                          " differ in size, is align_depth enabled?";
       return;
     }
   }
