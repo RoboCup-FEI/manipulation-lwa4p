@@ -104,8 +104,10 @@ Until then, the `ament` linters run only in packages whose tests enable them (`a
   Generate them at build or run time from his xacro, so his changes reach us automatically.
 - **If our code needs a Tomas file to behave differently,** wrap it, do not edit it: an own xacro that includes his macro, launch arguments, parameter overrides.
   If that is impossible, use workflow 3.
-- **License:** MIT for all our code (`<license>MIT</license>` in `package.xml`), the same as the root `LICENSE`.
-  Tomas's packages keep their own licenses (`lwa4p_description` LGPL-3.0, `lwa4p_moveit_config` BSD).
+- **License:** one MIT license for all our code, in `LICENSE-TEAM` (`<license>MIT</license>` in `package.xml`).
+  No per-file copyright headers.
+  Two linters ask for them, so in each C++ package turn them off as `src/manipulation_skill_server/CMakeLists.txt` does: `ament_copyright` entirely, and only the `legal/copyright` check of `ament_cpplint`.
+  The root `LICENSE` is Tomas's, and his packages keep their own licenses (`lwa4p_description` LGPL-3.0, `lwa4p_moveit_config` BSD).
   Never change them.
 - **Credit external sources** in the README of the package that uses them.
 
@@ -117,12 +119,12 @@ Never reformat Tomas's files.
 
 - **C++:** C++17 in the ROS 2 style (100 columns, braces on a new line for classes, functions and namespaces, `char * ptr`).
   The reference is `.github/scripts/format_cpp.sh`: clang-format with `.github/format/clang-format.yaml`, then `ament_uncrustify --reformat`.
-  Its output passes `ament_uncrustify` and `ament_cpplint`, the linters of `ament_lint_common`, so packages keep the default `ament_lint_auto` setup and need no formatter configuration.
+  Its output passes `ament_uncrustify` and `ament_cpplint`, the linters of `ament_lint_common`, so packages keep the default `ament_lint_auto` setup, apart from the copyright checks (§3), and need no formatter configuration.
   It needs clang-format 18 (`sudo apt install clang-format` on Ubuntu 24.04) and a sourced Jazzy environment.
   Agents: run it on C/C++ changes before committing.
   Where our habits differ from the ROS 2 ecosystem, the ROS 2 style wins.
   Do not put a `.clang-format` in the repository root or in `src/`: editors would apply it to Tomas's code.
-  If a package enables `ament_copyright` in its tests, every file needs an MIT header: `ament_copyright --add-missing "RoboCup-FEI" mit <files>`, then run `format_cpp.sh`.
+  No copyright headers in source files: `LICENSE-TEAM` covers them (§3).
   Headers are `.hpp` with `#pragma once`, under `include/<package>/`.
   Split each node into `<name>_node.cpp` (only `main` and spin), `<name>_ros.cpp` (ROS interface, no logic) and logic files that build and test without ROS.
   Types in `PascalCase`, functions and variables in `snake_case`, members end with `_`, constants in `UPPER_CASE`.

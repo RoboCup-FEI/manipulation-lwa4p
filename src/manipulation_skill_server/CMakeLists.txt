@@ -73,7 +73,14 @@ install(TARGETS skill_server_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
+  # LICENSE-TEAM covers the team's code: no per-file copyright headers here.
+  set(ament_cmake_copyright_FOUND TRUE)
+  # The cpplint hook of ament_lint_auto takes no filters, so cpplint is registered below.
+  list(APPEND AMENT_LINT_AUTO_EXCLUDE ament_cmake_cpplint)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_cpplint REQUIRED)
+  ament_cpplint(FILTERS "-legal/copyright")
 
   find_package(ament_cmake_gtest REQUIRED)
   foreach(test_name
