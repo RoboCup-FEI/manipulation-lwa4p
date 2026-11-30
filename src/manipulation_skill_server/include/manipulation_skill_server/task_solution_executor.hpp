@@ -28,7 +28,9 @@ struct ExecutionTimeouts
 /// @brief Executes MTC solutions through the `execute_task_solution` action of `move_group`.
 ///
 /// Unlike MTC's `Task::execute()`, it waits after a cancel request until `move_group` reports
-/// the end of the motion, so a returned result means the arm is at rest. The node's executor
+/// the end of the motion, so a returned result means the arm is at rest, as far as the arm's
+/// controller tells: Tomas's driver of the real LWA 4P reports a canceled trajectory as soon
+/// as it commands a hold, while the arm may still brake for a moment. The node's executor
 /// must spin while a solution executes: the action client lives on the node.
 class TaskSolutionExecutor
 {

@@ -32,6 +32,11 @@ namespace manipulation_skill_server
 /// first IK solution can be a far elbow or wrist flip. A `LIN` motion moves the TCP along a
 /// straight line (`CartesianPath`), the whole line or nothing.
 /// The motion cost is the joint-space path length.
+/// A cancel request is checked while waiting for the planning scene and the transforms, between
+/// candidates and between MTC planning steps; it does not interrupt a planner call that already
+/// runs. Such a call ends by its own limit: the IK search after at most 0.5 s, the planning
+/// pipeline after the candidate's share of the budget, and `CartesianPath` after interpolating
+/// the line once.
 /// Execution goes through `TaskSolutionExecutor`. The node's executor must spin while the
 /// backend waits for `move_group`: the clients live on the node.
 class MtcMotionBackend : public MotionBackend

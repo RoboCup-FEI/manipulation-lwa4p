@@ -1,10 +1,12 @@
 """
 Start the manipulation skill server for the LWA 4P with MoveIt on one backend.
 
-sim:=mock    Tomas's demo.launch.py: mock hardware, no physics (default).
-sim:=gazebo  Tomas's gazebo.launch.py (Gazebo Harmonic).
-sim:=isaac   isaac_moveit.launch.py of manipulation_isaac_sim; start Isaac Sim first
-             (isaac_sim/run.sh). Its world:= argument passes through.
+backend:=mock    Tomas's demo.launch.py: mock hardware, no physics (default).
+backend:=gazebo  Tomas's gazebo.launch.py (Gazebo Harmonic).
+backend:=isaac   isaac_moveit.launch.py of manipulation_isaac_sim; start Isaac Sim first
+                 (isaac_sim/run.sh). Its world:= argument passes through.
+backend:=real    Tomas's real.launch.py: the arm driver on CAN, the gripper, the FTM 75.
+                 The drives start disabled; enable them before the first goal.
 
 The backend's move_group gets the MTC execution capability without changes to the backend's
 launch file. The skill server copies the URDF and the SRDF from move_group's parameters, so
@@ -30,19 +32,24 @@ BACKENDS = {
     'mock': ('lwa4p_moveit_config', 'demo.launch.py'),
     'gazebo': ('lwa4p_gazebo', 'gazebo.launch.py'),
     'isaac': ('manipulation_isaac_sim', 'isaac_moveit.launch.py'),
+    'real': ('lwa4p_moveit_config', 'real.launch.py'),
 }
+# Backends whose launch file includes MoveIt's generated move_group launch, which declares
+# 'capabilities' and keeps a value set by the including file; with their RViz argument.
+RVIZ_ARGUMENTS = {'mock': 'use_rviz', 'real': 'rviz'}
+# Backends whose clock is the simulator's /clock.
+SIMULATED = ('gazebo', 'isaac')
 
 
-def backend_actions(sim: str) -> list:
+def backend_actions(backend: str) -> list:
     """Return the actions that start the backend with an MTC-ready move_group."""
-    package, launch_file = BACKENDS[sim]
+    package, launch_file = BACKENDS[backend]
     source = PythonLaunchDescriptionSource(
         os.path.join(get_package_share_directory(package), 'launch', launch_file))
-    if sim == 'mock':
-        # demo.launch.py declares arguments for its move_group and RViz.
+    if backend in RVIZ_ARGUMENTS:
         return [IncludeLaunchDescription(source, launch_arguments={
             'capabilities': MTC_CAPABILITY,
-            'use_rviz': LaunchConfiguration('rviz'),
+            RVIZ_ARGUMENTS[backend]: LaunchConfiguration('rviz'),
         }.items())]
     # These launch files do not set the parameter for move_group; a parameter set here reaches
     # every node they start, and the other nodes ignore it.
@@ -53,9 +60,9 @@ def backend_actions(sim: str) -> list:
 
 
 def launch_nodes(context) -> list:
-    sim = LaunchConfiguration('sim').perform(context)
-    if sim not in BACKENDS:
-        raise RuntimeError(f'unknown sim {sim!r}; choose one of: {", ".join(BACKENDS)}')
+    backend = LaunchConfiguration('backend').perform(context)
+    if backend not in BACKENDS:
+        raise RuntimeError(f'unknown backend {backend!r}; choose one of: {", ".join(BACKENDS)}')
 
     moveit_config = MoveItConfigsBuilder(
         'lwa4p', package_name='lwa4p_moveit_config').to_moveit_configs()
@@ -69,15 +76,15 @@ def launch_nodes(context) -> list:
             moveit_config.planning_pipelines,
             os.path.join(
                 get_package_share_directory('lwa4p_bringup'), 'config', 'skill_server.yaml'),
-            {'use_sim_time': sim != 'mock'},
+            {'use_sim_time': backend in SIMULATED},
         ])
-    return [*backend_actions(sim), server]
+    return [*backend_actions(backend), server]
 
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('sim', default_value='mock',
-                              description='backend: ' + ', '.join(BACKENDS)),
+        DeclareLaunchArgument('backend', default_value='mock',
+                              description='one of: ' + ', '.join(BACKENDS)),
         DeclareLaunchArgument('rviz', default_value='true', description='RViz with MoveIt'),
         OpaqueFunction(function=launch_nodes),
     ])

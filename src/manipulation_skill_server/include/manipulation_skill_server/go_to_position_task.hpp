@@ -70,9 +70,12 @@ private:
 
 /// @brief Moves the TCP to the best reachable candidate, or the arm to a named pose.
 ///
-/// Order: validate the goal, plan, choose the plan ranked best by `SelectionWeights`,
-/// check for cancellation, execute. A goal that breaks the rules of `GoToPosition.action`
+/// Order: validate the goal, plan, check for cancellation, choose the plan ranked best by
+/// `SelectionWeights`, execute it. A goal that breaks the rules of `GoToPosition.action`
 /// ends with `INVALID_GOAL` before the backend is called.
+/// A failed motion ends the goal with `EXECUTION_FAILED` and is not retried with another
+/// candidate: the arm may have stopped anywhere on the path, where the other plans no longer
+/// start.
 class GoToPositionTask : public Task<GoToPositionResult>
 {
 public:

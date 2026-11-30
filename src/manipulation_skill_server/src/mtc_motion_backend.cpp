@@ -42,7 +42,9 @@ using Clock = std::chrono::steady_clock;
 // inside the planning budget. Perception stamps a pose when it takes the image, so its
 // transforms are normally there already.
 constexpr std::chrono::milliseconds TRANSFORM_WAIT{500};
-// IK solutions per TCP pose: a six-joint arm has at most eight for one pose.
+// IK solutions per TCP pose: a six-joint arm has at most eight for one pose. One is not
+// enough: on the LWA 4P, KDL started from work2 reached the TCP pose of work1 through an elbow
+// flip of 6.4 rad instead of 1.3 rad (2026-11-22).
 constexpr std::uint32_t MAX_IK_SOLUTIONS = 8;
 // IK search time per candidate, at most half of the candidate's planning time. One KDL attempt
 // takes at most kinematics_solver_timeout (0.05 s on the LWA 4P), so this allows about ten.
