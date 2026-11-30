@@ -146,7 +146,7 @@ void GraspPointCvNode::publish_debug_image(
 }
 
 void GraspPointCvNode::handle_get_grasp_candidates(
-  const std::shared_ptr<GetGraspCandidates::Request> /*request*/,
+  const std::shared_ptr<GetGraspCandidates::Request>/*request*/,
   std::shared_ptr<GetGraspCandidates::Response> response)
 {
   // Copy the latest data under the lock, so the callbacks can keep writing.
@@ -189,9 +189,9 @@ void GraspPointCvNode::handle_get_grasp_candidates(
     if (depth_image.size() != image.size()) {
       // Without align_depth the depth pixel (u, v) is not the color pixel (u, v): wrong Z.
       response->message = "color " + std::to_string(image.cols) + "x" + std::to_string(image.rows) +
-                          " and depth " + std::to_string(depth_image.cols) + "x" +
-                          std::to_string(depth_image.rows) +
-                          " differ in size, is align_depth enabled?";
+        " and depth " + std::to_string(depth_image.cols) + "x" +
+        std::to_string(depth_image.rows) +
+        " differ in size, is align_depth enabled?";
       return;
     }
   }
@@ -223,7 +223,7 @@ void GraspPointCvNode::handle_get_grasp_candidates(
 
   response->success = true;
   response->message = "found " + std::to_string(candidates.size()) + " candidates" +
-                      (use_depth ? "" : " [FIXED Z STUB]");
+    (use_depth ? "" : " [FIXED Z STUB]");
 }
 
 }  // namespace grasp_point_cv

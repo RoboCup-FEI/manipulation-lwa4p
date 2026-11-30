@@ -112,12 +112,12 @@ std::vector<Candidate> find_candidates(
     candidate.valid_pixels = sample.valid_pixels;
     // Hough order (first = stronger) x share of valid depth pixels
     candidate.score = (1.0f / (1.0f + static_cast<float>(i))) *
-                      (static_cast<float>(sample.valid_pixels) / static_cast<float>(window_pixels));
+      (static_cast<float>(sample.valid_pixels) / static_cast<float>(window_pixels));
     candidates.push_back(candidate);
   }
 
   std::sort(candidates.begin(), candidates.end(), [](const Candidate & a, const Candidate & b) {
-    return a.score > b.score;
+      return a.score > b.score;
   });
   return candidates;
 }
