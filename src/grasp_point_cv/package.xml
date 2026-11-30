@@ -4,7 +4,7 @@
   <name>grasp_point_cv</name>
   <version>0.0.0</version>
   <description>Hough-based grasp candidates from RealSense</description>
-  <maintainer email="kateryna@todo.todo">kateryna</maintainer>
+  <maintainer email="233414902+meoranka@users.noreply.github.com">kateryna</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
@@ -19,6 +19,9 @@
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>realsense2_camera</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

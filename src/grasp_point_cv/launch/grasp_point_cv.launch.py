@@ -38,5 +38,4 @@ def generate_launch_description():
             name='grasp_point_cv',
             parameters=[params_file],
             output='screen'),
-])
-
+    ])
