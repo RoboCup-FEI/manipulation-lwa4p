@@ -9,7 +9,7 @@
 namespace grasp_point_cv
 {
 
-std::vector<cv::Vec3f> detectCircles(const cv::Mat & bgr, const HoughParams & params)
+std::vector<cv::Vec3f> detect_circles(const cv::Mat & bgr, const HoughParams & params)
 {
   cv::Mat gray;
   cv::cvtColor(bgr, gray, cv::COLOR_BGR2GRAY);
@@ -23,7 +23,7 @@ std::vector<cv::Vec3f> detectCircles(const cv::Mat & bgr, const HoughParams & pa
 }
 
 // Median of the non-zero pixels in a window x window square around (u, v).
-DepthSample medianDepth(const cv::Mat & depth_mm, int u, int v, int window)
+DepthSample median_depth(const cv::Mat & depth_mm, int u, int v, int window)
 {
   const int half = window / 2;  // 5 -> 2: from u-2 to u+2
   std::vector<std::uint16_t> values;
@@ -52,18 +52,18 @@ DepthSample medianDepth(const cv::Mat & depth_mm, int u, int v, int window)
   return sample;
 }
 
-cv::Point3d backProject(double u, double v, double z, const CameraIntrinsics & camera)
+cv::Point3d back_project(double u, double v, double z, const CameraIntrinsics & camera)
 {
   return cv::Point3d((u - camera.cx) * z / camera.fx, (v - camera.cy) * z / camera.fy, z);
 }
 
 // Circles -> depth -> 3D -> score, best first.
-std::vector<Candidate> findCandidates(
+std::vector<Candidate> find_candidates(
   const cv::Mat & bgr, const cv::Mat & depth_mm, const CameraIntrinsics & camera,
   const HoughParams & hough, int depth_window, double fixed_z)
 {
   std::vector<Candidate> candidates;
-  const std::vector<cv::Vec3f> circles = detectCircles(bgr, hough);
+  const std::vector<cv::Vec3f> circles = detect_circles(bgr, hough);
   const int window_pixels = depth_window * depth_window;  // 5x5 = 25
 
   for (size_t i = 0; i < circles.size(); i++) {
@@ -75,24 +75,24 @@ std::vector<Candidate> findCandidates(
       sample.depth_m = fixed_z;
       sample.valid_pixels = window_pixels;
     } else {
-      sample = medianDepth(depth_mm, u, v, depth_window);
+      sample = median_depth(depth_mm, u, v, depth_window);
     }
     if (sample.depth_m <= 0.0) {
       continue;  // no depth at this circle
     }
 
     Candidate candidate;
-    candidate.position = backProject(u, v, sample.depth_m, camera);
+    candidate.position = back_project(u, v, sample.depth_m, camera);
     candidate.circle = circles[i];
     candidate.valid_pixels = sample.valid_pixels;
     // Hough order (first = stronger) x share of valid depth pixels
     candidate.score = (1.0f / (1.0f + static_cast<float>(i))) *
-      (static_cast<float>(sample.valid_pixels) / static_cast<float>(window_pixels));
+                      (static_cast<float>(sample.valid_pixels) / static_cast<float>(window_pixels));
     candidates.push_back(candidate);
   }
 
   std::sort(candidates.begin(), candidates.end(), [](const Candidate & a, const Candidate & b) {
-      return a.score > b.score;
+    return a.score > b.score;
   });
   return candidates;
 }

@@ -1,5 +1,4 @@
-#ifndef GRASP_POINT_CV__GRASP_POINT_CV_ROS_HPP_
-#define GRASP_POINT_CV__GRASP_POINT_CV_ROS_HPP_
+#pragma once
 
 #include <memory>
 #include <mutex>
@@ -29,13 +28,13 @@ private:
   using CameraInfo = sensor_msgs::msg::CameraInfo;
   using GetGraspCandidates = grasp_point_cv_interfaces::srv::GetGraspCandidates;
 
-  void colorCallback(const Image::SharedPtr msg);
-  void depthCallback(const Image::SharedPtr msg);
-  void cameraInfoCallback(const CameraInfo::SharedPtr msg);
-  void handleGetGraspCandidates(
+  void color_callback(const Image::SharedPtr msg);
+  void depth_callback(const Image::SharedPtr msg);
+  void camera_info_callback(const CameraInfo::SharedPtr msg);
+  void handle_get_grasp_candidates(
     const std::shared_ptr<GetGraspCandidates::Request> request,
     std::shared_ptr<GetGraspCandidates::Response> response);
-  void publishDebugImage(
+  void publish_debug_image(
     const cv::Mat & bgr, const std::vector<Candidate> & candidates,
     const builtin_interfaces::msg::Time & stamp);
 
@@ -62,5 +61,3 @@ private:
 };
 
 }  // namespace grasp_point_cv
-
-#endif  // GRASP_POINT_CV__GRASP_POINT_CV_ROS_HPP_

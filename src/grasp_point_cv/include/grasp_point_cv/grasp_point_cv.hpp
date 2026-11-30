@@ -1,5 +1,4 @@
-#ifndef GRASP_POINT_CV__GRASP_POINT_CV_HPP_
-#define GRASP_POINT_CV__GRASP_POINT_CV_HPP_
+#pragma once
 
 #include <vector>
 
@@ -45,18 +44,16 @@ struct Candidate
   float score = 0.0f;  // higher = better
 };
 
-std::vector<cv::Vec3f> detectCircles(const cv::Mat & bgr, const HoughParams & params);
+std::vector<cv::Vec3f> detect_circles(const cv::Mat & bgr, const HoughParams & params);
 
 // depth_mm: 16UC1, millimetres; zeros are skipped.
-DepthSample medianDepth(const cv::Mat & depth_mm, int u, int v, int window);
+DepthSample median_depth(const cv::Mat & depth_mm, int u, int v, int window);
 
-cv::Point3d backProject(double u, double v, double z, const CameraIntrinsics & camera);
+cv::Point3d back_project(double u, double v, double z, const CameraIntrinsics & camera);
 
 // Circles -> depth -> 3D -> score, best first. fixed_z > 0 replaces the camera depth.
-std::vector<Candidate> findCandidates(
+std::vector<Candidate> find_candidates(
   const cv::Mat & bgr, const cv::Mat & depth_mm, const CameraIntrinsics & camera,
   const HoughParams & hough, int depth_window, double fixed_z);
 
 }  // namespace grasp_point_cv
-
-#endif  // GRASP_POINT_CV__GRASP_POINT_CV_HPP_

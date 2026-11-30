@@ -43,35 +43,36 @@ GraspPointCvNode::GraspPointCvNode(const rclcpp::NodeOptions & options)
   max_sync_dt_ = declare_parameter<double>("max_sync_dt", max_sync_dt_);  // s
 
   color_sub_ = create_subscription<Image>(
-    color_topic, 10, std::bind(&GraspPointCvNode::colorCallback, this, std::placeholders::_1));
+    color_topic, 10, std::bind(&GraspPointCvNode::color_callback, this, std::placeholders::_1));
   depth_sub_ = create_subscription<Image>(
-    depth_topic, 10, std::bind(&GraspPointCvNode::depthCallback, this, std::placeholders::_1));
+    depth_topic, 10, std::bind(&GraspPointCvNode::depth_callback, this, std::placeholders::_1));
   info_sub_ = create_subscription<CameraInfo>(
-    info_topic, 10, std::bind(&GraspPointCvNode::cameraInfoCallback, this, std::placeholders::_1));
+    info_topic, 10,
+    std::bind(&GraspPointCvNode::camera_info_callback, this, std::placeholders::_1));
   debug_pub_ = create_publisher<Image>("~/debug_image", 1);
   service_ = create_service<GetGraspCandidates>(
     "~/get_grasp_candidates", std::bind(
-                                &GraspPointCvNode::handleGetGraspCandidates, this,
+                                &GraspPointCvNode::handle_get_grasp_candidates, this,
                                 std::placeholders::_1, std::placeholders::_2));
 
   RCLCPP_INFO(get_logger(), "grasp_point_cv ready");
 }
 
-void GraspPointCvNode::colorCallback(const Image::SharedPtr msg)
+void GraspPointCvNode::color_callback(const Image::SharedPtr msg)
 {
   std::lock_guard<std::mutex> lock(mutex_);
   latest_rgb_ = cv_bridge::toCvCopy(msg, "bgr8")->image;
   latest_rgb_stamp_ = msg->header.stamp;
 }
 
-void GraspPointCvNode::depthCallback(const Image::SharedPtr msg)
+void GraspPointCvNode::depth_callback(const Image::SharedPtr msg)
 {
   std::lock_guard<std::mutex> lock(mutex_);
   latest_depth_ = cv_bridge::toCvCopy(msg, "16UC1")->image;
   latest_depth_stamp_ = msg->header.stamp;
 }
 
-void GraspPointCvNode::cameraInfoCallback(const CameraInfo::SharedPtr msg)
+void GraspPointCvNode::camera_info_callback(const CameraInfo::SharedPtr msg)
 {
   std::lock_guard<std::mutex> lock(mutex_);
   camera_.fx = msg->k[0];
@@ -80,7 +81,7 @@ void GraspPointCvNode::cameraInfoCallback(const CameraInfo::SharedPtr msg)
   camera_.cy = msg->k[5];
 }
 
-void GraspPointCvNode::publishDebugImage(
+void GraspPointCvNode::publish_debug_image(
   const cv::Mat & bgr, const std::vector<Candidate> & candidates,
   const builtin_interfaces::msg::Time & stamp)
 {
@@ -101,8 +102,8 @@ void GraspPointCvNode::publishDebugImage(
   debug_pub_->publish(*cv_bridge::CvImage(header, "bgr8", image).toImageMsg());
 }
 
-void GraspPointCvNode::handleGetGraspCandidates(
-  const std::shared_ptr<GetGraspCandidates::Request>/*request*/,
+void GraspPointCvNode::handle_get_grasp_candidates(
+  const std::shared_ptr<GetGraspCandidates::Request> /*request*/,
   std::shared_ptr<GetGraspCandidates::Response> response)
 {
   // Copy the latest data under the lock, so the callbacks can keep writing.
@@ -147,8 +148,8 @@ void GraspPointCvNode::handleGetGraspCandidates(
   response->poses.header.stamp = rgb_stamp;  // capture time, not now()
 
   const std::vector<Candidate> candidates =
-    findCandidates(image, depth_image, camera, hough_, depth_window_, fixed_z_);
-  publishDebugImage(image, candidates, rgb_stamp);
+    find_candidates(image, depth_image, camera, hough_, depth_window_, fixed_z_);
+  publish_debug_image(image, candidates, rgb_stamp);
 
   if (candidates.empty()) {
     response->message = "no circles with valid depth found";
@@ -171,7 +172,7 @@ void GraspPointCvNode::handleGetGraspCandidates(
 
   response->success = true;
   response->message = "found " + std::to_string(candidates.size()) + " candidates" +
-    (use_depth ? "" : " [FIXED Z STUB]");
+                      (use_depth ? "" : " [FIXED Z STUB]");
 }
 
 }  // namespace grasp_point_cv
