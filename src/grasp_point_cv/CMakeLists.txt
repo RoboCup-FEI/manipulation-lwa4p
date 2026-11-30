@@ -30,9 +30,15 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
-  # No copyright headers in this repository (the MIT license is in LICENSE).
-  set(ament_cmake_copyright_FOUND TRUE)
+  # Linters that ament_lint_auto must skip:
+  # copyright (no headers in this repository, the MIT license is in LICENSE)
+  # and cpplint (added by hand below).
+  list(APPEND AMENT_LINT_AUTO_EXCLUDE ament_cmake_copyright ament_cmake_cpplint)
   ament_lint_auto_find_test_dependencies()
+
+  # Same check as the cpp-style CI job: cpplint without legal/copyright.
+  find_package(ament_cmake_cpplint REQUIRED)
+  ament_cpplint(FILTERS "-legal/copyright")
 
   # Unit tests of the pure logic (no ROS needed at runtime).
   find_package(ament_cmake_gtest REQUIRED)
