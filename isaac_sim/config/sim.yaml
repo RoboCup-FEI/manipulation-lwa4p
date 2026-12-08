@@ -113,3 +113,22 @@ scene:
 viewport:
   eye: [1.6, -1.2, 0.9]
   target: [0.2, 0.0, 0.2]
+
+# Wrist RealSense D435 (simulation/camera.py): colour, aligned depth and camera_info on the
+# topics of realsense2_camera. Intrinsics from the camera_info of the lab rosbag (real D435,
+# colour 640x480): fx 604.9, fy 604.2, cx 324.5, cy 243.6, no distortion. Isaac Sim renders
+# square pixels with the principal point in the centre (fx = fy, cx 320, cy 240), 0.1 % and
+# a few pixels off; the published camera_info states what is rendered.
+camera:
+  frame: camera_color_optical_frame
+  width: 640
+  height: 480
+  fx: 604.9
+  # [m]: The D435's minimum depth at this resolution is ~0.1 m; beyond 6 m it gives no depth.
+  clipping_range: [0.1, 6.0]
+  # Publish every (frame_skip + 1)-th rendered frame; tuned against the simulation speed.
+  frame_skip: 3
+  topics:
+    color: /camera/camera/color/image_raw
+    depth: /camera/camera/aligned_depth_to_color/image_raw
+    camera_info: /camera/camera/color/camera_info

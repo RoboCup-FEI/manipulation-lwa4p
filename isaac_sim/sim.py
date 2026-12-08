@@ -41,6 +41,7 @@ from isaacsim.core.rendering_manager import ViewportManager  # noqa: E402
 from isaacsim.core.simulation_manager import SimulationManager  # noqa: E402
 import omni.usd  # noqa: E402
 from pxr import UsdGeom  # noqa: E402
+from simulation import camera  # noqa: E402
 from simulation import robot_import  # noqa: E402
 from simulation import robot_setup  # noqa: E402
 from simulation import ros_bridge  # noqa: E402
@@ -90,6 +91,9 @@ def main() -> int:
     print(f'[isaac_sim] mounted base {[body.GetName() for body in mount_bodies]} filtered '
           f'against {filtered} world colliders', flush=True)
     ros_bridge.create_ros_graph(ROBOT_PATH, arguments.controllers)
+    camera_path = camera.create_camera(stage, ROBOT_PATH, config['camera'])
+    camera.create_camera_graph(camera_path, config['camera'])
+    print(f'[isaac_sim] camera: {camera_path}', flush=True)
     simulation_app.update()
 
     viewport = config['viewport']
