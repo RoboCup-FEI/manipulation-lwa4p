@@ -45,8 +45,12 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory` | Isaac Sim |
 | `/gripper_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory`, joint `gripper_joint` (fingertip gap) | Isaac Sim |
 | `/robot_description`, TF | | `robot_state_publisher` |
+| `/camera/camera/color/image_raw` | `sensor_msgs/Image`, `rgb8`, 640x480 | Isaac Sim: the wrist D435 ([`isaac_sim/simulation/camera.py`](../../isaac_sim/simulation/camera.py)) |
+| `/camera/camera/aligned_depth_to_color/image_raw` | `sensor_msgs/Image`, `32FC1` in metres, aligned to colour | Isaac Sim |
+| `/camera/camera/color/camera_info` | `sensor_msgs/CameraInfo` | Isaac Sim |
 
-Not yet: the camera topics, the FTM wrench, object poses.
+The camera topics have the names and the frame (`camera_color_optical_frame`) of `realsense2_camera` on the real robot; their settings are in `camera` of [`isaac_sim/config/sim.yaml`](../../isaac_sim/config/sim.yaml).
+Not yet: the FTM wrench, object poses.
 
 ## Build
 
