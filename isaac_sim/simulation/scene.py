@@ -52,14 +52,33 @@ def filter_robot_mount(world_root: Usd.Prim, mount_bodies: list[Usd.Prim]) -> in
     floor of Tomas's table world, which he built around a shorter Gazebo collision mesh.
     PhysX would push the fixed base out and throw the arm. The arm links still collide with
     the world.
+
+    The filter goes on the base's own colliders, not on its bodies: arm_podest_link carries
+    the ArticulationRootAPI, and FilteredPairsAPI on an articulation filters all its links,
+    so the fingers passed through every object of the world.
     """
     colliders = [prim.GetPath() for prim in Usd.PrimRange(world_root)
                  if prim.HasAPI(UsdPhysics.CollisionAPI)]
     for body in mount_bodies:
-        pairs = UsdPhysics.FilteredPairsAPI.Apply(body).CreateFilteredPairsRel()
-        for collider in colliders:
-            pairs.AddTarget(collider)
+        for own_collider in _own_colliders(body):
+            pairs = UsdPhysics.FilteredPairsAPI.Apply(own_collider).CreateFilteredPairsRel()
+            for collider in colliders:
+                pairs.AddTarget(collider)
     return len(colliders)
+
+
+def _own_colliders(body: Usd.Prim) -> list[Usd.Prim]:
+    """Return the colliders of a body, without those of the bodies nested below it."""
+    own = []
+    prims = iter(Usd.PrimRange(body))
+    next(prims)  # the body itself
+    for prim in prims:
+        if prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            prims.PruneChildren()
+            continue
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            own.append(prim)
+    return own
 
 
 def _check_units(stage: Usd.Stage, layer: Sdf.Layer, world_path: Path) -> None:
