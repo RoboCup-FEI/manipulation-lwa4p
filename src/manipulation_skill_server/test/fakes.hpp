@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "manipulation_skill_server/gripper_backend.hpp"
 #include "manipulation_skill_server/motion_backend.hpp"
 #include "manipulation_skill_server/task.hpp"
 #include "manipulation_skill_server/types.hpp"
@@ -162,6 +163,48 @@ public:
       during_execution(cancellation);
     }
     return execution_result;
+  }
+};
+
+/// @brief A gripper backend with a scripted gap and scripted ends, recording its calls.
+class FakeGripperBackend : public GripperBackend
+{
+public:
+  // Script.
+  /// The gap `gap_m()` returns; empty means the state is unknown.
+  std::optional<double> gap{0.05};
+  GripExecution grip_result{GripStatus::Holding, "holding"};
+  ExecutionResult open_result{ExecutionStatus::Succeeded, ""};
+  /// Runs inside `close()` and `open_to()`, for example to wait for cancellation or to throw.
+  std::function<void(const CancellationToken &)> during_motion;
+
+  // Record.
+  int close_calls{0};
+  double closed_width_m{0.0};
+  double closed_force_n{0.0};
+  std::vector<double> opened_to_m;
+
+  std::optional<double> gap_m() override {return gap;}
+
+  GripExecution close(
+    double object_width_m, double force_n, const CancellationToken & cancellation) override
+  {
+    ++close_calls;
+    closed_width_m = object_width_m;
+    closed_force_n = force_n;
+    if (during_motion) {
+      during_motion(cancellation);
+    }
+    return grip_result;
+  }
+
+  ExecutionResult open_to(double gap_m, const CancellationToken & cancellation) override
+  {
+    opened_to_m.push_back(gap_m);
+    if (during_motion) {
+      during_motion(cancellation);
+    }
+    return open_result;
   }
 };
 

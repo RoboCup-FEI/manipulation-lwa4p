@@ -4,9 +4,11 @@
 #include <exception>
 #include <memory>
 #include <thread>
+#include <utility>
 
 #include "manipulation_skill_server/mtc_motion_backend.hpp"
 #include "manipulation_skill_server/skill_server_ros.hpp"
+#include "manipulation_skill_server/trajectory_gripper_backend.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 int main(int argc, char ** argv)
@@ -31,8 +33,12 @@ int main(int argc, char ** argv)
 
   int exit_code = 0;
   try {
+    using manipulation_skill_server::TrajectoryGripperBackend;
+    auto gripper = std::make_unique<TrajectoryGripperBackend>(
+      node, manipulation_skill_server::load_trajectory_gripper_options(*node));
     auto server = std::make_unique<manipulation_skill_server::SkillServer>(
-      node, std::make_unique<manipulation_skill_server::MtcMotionBackend>(node));
+      node, std::make_unique<manipulation_skill_server::MtcMotionBackend>(node),
+      std::move(gripper));
     int signal_number = 0;
     sigwait(&stop_signals, &signal_number);
     RCLCPP_INFO(node->get_logger(), "stopping");

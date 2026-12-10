@@ -6,6 +6,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(control_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(manipulation_interfaces REQUIRED)
 find_package(moveit_core REQUIRED)
@@ -15,16 +16,21 @@ find_package(moveit_task_constructor_core REQUIRED)
 find_package(moveit_task_constructor_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(Threads REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 
 # The core without ROS: tasks, runner and backend interfaces. Its tests link only this.
 add_library(${PROJECT_NAME}_core STATIC
   src/busy_task_runner.cpp
   src/go_to_position_task.cpp
+  src/grip_task.cpp
+  src/gripper_settings.cpp
   src/named_pose_table.cpp
+  src/release_task.cpp
 )
 target_compile_features(${PROJECT_NAME}_core PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
@@ -67,8 +73,23 @@ target_link_libraries(${PROJECT_NAME}_mtc PUBLIC
 )
 set_target_properties(${PROJECT_NAME}_mtc PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# The gripper backend on a JointTrajectoryController (Isaac Sim).
+add_library(${PROJECT_NAME}_gripper STATIC
+  src/trajectory_gripper_backend.cpp
+)
+target_link_libraries(${PROJECT_NAME}_gripper PUBLIC
+  ${PROJECT_NAME}_core
+  ${control_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${trajectory_msgs_TARGETS}
+  rclcpp::rclcpp
+  rclcpp_action::rclcpp_action
+)
+set_target_properties(${PROJECT_NAME}_gripper PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_executable(skill_server_node src/skill_server_node.cpp)
-target_link_libraries(skill_server_node ${PROJECT_NAME}_ros ${PROJECT_NAME}_mtc)
+target_link_libraries(skill_server_node
+  ${PROJECT_NAME}_ros ${PROJECT_NAME}_mtc ${PROJECT_NAME}_gripper)
 install(TARGETS skill_server_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -86,6 +107,7 @@ if(BUILD_TESTING)
   foreach(test_name
       test_busy_task_runner
       test_go_to_position_task
+      test_gripper_tasks
       test_named_pose_table)
     ament_add_gtest(${test_name} test/${test_name}.cpp)
     target_link_libraries(${test_name} ${PROJECT_NAME}_core)
@@ -98,6 +120,9 @@ if(BUILD_TESTING)
   endforeach()
   ament_add_gtest(test_task_solution_executor test/test_task_solution_executor.cpp TIMEOUT 120)
   target_link_libraries(test_task_solution_executor ${PROJECT_NAME}_mtc)
+  ament_add_gtest(
+    test_trajectory_gripper_backend test/test_trajectory_gripper_backend.cpp TIMEOUT 120)
+  target_link_libraries(test_trajectory_gripper_backend ${PROJECT_NAME}_gripper)
 endif()
 
 ament_package()

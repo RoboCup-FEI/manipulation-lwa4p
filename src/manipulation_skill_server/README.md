@@ -1,11 +1,11 @@
 # manipulation_skill_server
 
-The skill server of the manipulation subsystem: it executes `GoToPosition` goals from [`manipulation_interfaces`](../manipulation_interfaces/README.md) with the MoveIt Task Constructor (MTC).
+The skill server of the manipulation subsystem: it executes `GoToPosition`, `Grip` and `Release` goals from [`manipulation_interfaces`](../manipulation_interfaces/README.md), the arm motions with the MoveIt Task Constructor (MTC).
 It knows no robot; the LWA 4P configuration and launch files are in [`lwa4p_bringup`](../lwa4p_bringup/README.md).
 
 **Status:** `GoToPosition` works on mock hardware, Gazebo and Isaac Sim: named targets, and TCP candidates with `PTP` and `LIN`.
+`Grip` and `Release` work in Isaac Sim; holding a real object is not checked yet, since the Isaac worlds have no objects.
 The launch for the real arm is ready but not yet tested on it.
-`Grip` and `Release` follow.
 
 ## Interface
 
@@ -19,6 +19,17 @@ Type `manipulation_interfaces/action/GoToPosition`; the goal fields are describe
 - The goal status agrees with the outcome code: `SUCCEEDED` with `SUCCESS`, `CANCELED` with `CANCELED`, `ABORTED` with every other code.
 - A cancel request stops planning, or stops the arm during a motion.
 - After `INTERNAL_ERROR` the server refuses every goal: the arm may be in an unknown state, so restart the server.
+
+### Actions `grip` and `release`
+
+Types `manipulation_interfaces/action/Grip` and `Release`; they share the rules above with `go_to_position`.
+One goal of any of the three actions runs at a time: a `Grip` during a motion ends with `BUSY`.
+
+- `Grip` checks `width_m` and `max_force_n` against the `gripper.*` parameters, then closes the fingers.
+  Fingers narrower than `width_m` (beyond `gripper.gap_tolerance_m`) do not move: `GRIP_FAILED`.
+- `Grip` ends with `SUCCESS` when the fingers stop on an object and keep pressing it, with `GRIP_FAILED` when they close to `gripper.trajectory.empty_gap_m` or less.
+- `Release` with `width_m` 0 opens to `gripper.open_gap_m`; fingers already as wide or wider (within `gripper.gap_tolerance_m`) do not move, and the result is `SUCCESS`.
+- A cancel request stops the fingers where they are.
 
 ### Parameters
 
@@ -34,6 +45,19 @@ Type `manipulation_interfaces/action/GoToPosition`; the goal fields are describe
 | `mtc.tcp_frame` | string | required | The link whose pose a `TcpCandidate` gives |
 | `mtc.planning_pipeline` | string | `ompl` | Planning pipeline used where joint interpolation collides |
 | `mtc.move_group_node` | string | `move_group` | Node whose URDF and SRDF the server copies |
+| `gripper.max_gap_m` | double | required | Widest fingertip gap; wider goals are invalid |
+| `gripper.open_gap_m` | double | required | Gap of a `Release` with `width_m` 0 |
+| `gripper.force_range_n` | double array | required | `[minimum, maximum]` force of a `Grip` |
+| `gripper.default_force_n` | double | required | Force of a `Grip` with `max_force_n` 0 |
+| `gripper.gap_tolerance_m` | double | 0.002 | How far below a target gap the fingers count as there |
+| `gripper.trajectory.joint_name` | string | required | The joint whose position is the fingertip gap |
+| `gripper.trajectory.action` | string | `gripper_controller/follow_joint_trajectory` | `FollowJointTrajectory` action of the gripper's controller |
+| `gripper.trajectory.joint_states_topic` | string | `joint_states` | Topic that carries the gap |
+| `gripper.trajectory.speed_mps` | double | 0.05 | Speed of the commanded gap |
+| `gripper.trajectory.empty_gap_m` | double | 0.003 | A grip stopping at or below this gap held nothing |
+| `gripper.trajectory.stall_time_s`, `stall_distance_m` | double | 0.3, 0.0005 | The fingers count as stopped after moving less than the distance for this long |
+| `gripper.trajectory.hold_s` | double | 3600 | How long a grip keeps pressing if no other gripper command follows |
+| `gripper.trajectory.answer_timeout_s`, `timeout_margin_s`, `state_timeout_s` | double | 5, 5, 1 | Waits for the controller, extra time per motion, age of a usable gap |
 
 The node also needs the MoveIt kinematics, joint limits and planning pipelines of the robot; `move_group` needs the capability `move_group/ExecuteTaskSolutionCapability`.
 `lwa4p_bringup` sets all of this for the LWA 4P ([`config/skill_server.yaml`](../lwa4p_bringup/config/skill_server.yaml)).
@@ -51,6 +75,8 @@ source install/setup.bash
 ros2 action send_goal /go_to_position manipulation_interfaces/action/GoToPosition "{named_target: work1}"
 ```
 
+Gripper goals need Isaac Sim (see Known limits); examples in [`lwa4p_bringup`](../lwa4p_bringup/README.md).
+
 Gazebo, Isaac Sim, the real arm and goals with TCP candidates: [`lwa4p_bringup`](../lwa4p_bringup/README.md).
 
 ## Test
@@ -60,7 +86,7 @@ colcon test --packages-select manipulation_skill_server
 colcon test-result --verbose
 ```
 
-The unit tests use a fake motion backend and a fake `move_group` action server, so they need no robot or simulator.
+The unit tests use fake motion and gripper backends, a fake `move_group` action server and a fake gripper controller, so they need no robot or simulator.
 Planning with MTC is checked only live, on mock hardware and the simulators.
 
 ## Code
@@ -68,6 +94,7 @@ Planning with MTC is checked only live, on mock hardware and the simulators.
 - `manipulation_skill_server_core`: the tasks and the task runner, plain C++17 without ROS or MoveIt.
 - `manipulation_skill_server_ros`: message and parameter conversion, the action server.
 - `manipulation_skill_server_mtc`: the motion backend on MTC and `move_group`.
+- `manipulation_skill_server_gripper`: the gripper backend on a `JointTrajectoryController` (`TrajectoryGripperBackend`).
 
 How each part behaves and why is documented in its header.
 
@@ -75,4 +102,6 @@ How each part behaves and why is documented in its header.
 
 - KDL does not converge reliably at a wrist singularity (joint 5 at 0), as in the LWA 4P poses `home`, `work1` and `work2`: `LIN` cannot start there, and `PTP` may fail to a pose whose only collision-free solutions are singular.
 - The selection cost formula is a placeholder until consolidation D02.
+- The only gripper backend drives a `JointTrajectoryController`, as in Isaac Sim. On mock hardware (`GripperActionController`) and on the real arm (`gripper_node`, `GripperCommand`) `Grip` and `Release` end with `EXECUTION_FAILED`; a `GripperCommand` backend follows Tomas's new driver.
+- A position controller cannot set a force: `max_force_n` is validated but not applied; in Isaac Sim the finger drive presses with its stiffness times the remaining distance, at most 80 N.
 - A cancel request during planning waits for the running planner call: at most 0.5 s for the IK search, at most the candidate's share of the budget for OMPL.
