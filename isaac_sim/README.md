@@ -19,9 +19,10 @@ isaac_sim/run.sh
       │    (simulation/scene.py)
       ├─ drives, joint friction, solver, collision approximation, contact materials,
       │    self-collision filter (simulation/robot_setup.py)
-      └─ OmniGraph: /clock + isaacsim.ros2.control (simulation/ros_bridge.py)
-           controller_manager inside Isaac Sim, stepped with the physics:
-           joint_state_broadcaster, arm_controller, gripper_controller
+      ├─ OmniGraph: /clock + isaacsim.ros2.control (simulation/ros_bridge.py)
+      │    controller_manager inside Isaac Sim, stepped with the physics:
+      │    joint_state_broadcaster, arm_controller, gripper_controller
+      └─ OmniGraph: wrist D435 colour, aligned depth, camera_info (simulation/camera.py)
 
 ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   (host Jazzy, or docker/run_jazzy_hybrid.sh)
       robot_state_publisher, controller spawner, move_group, RViz
@@ -40,6 +41,10 @@ ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   (host Jazzy, or dock
   The real column reaches down to the mounting surface (z −0.110), 4 mm into the lab table and 5 cm below the floor of the table world, which Tomas built around a shorter Gazebo collision mesh; without the filter PhysX throws the arm.
 - **`simulation/control_tree_fix.py`:** works around a bug in `isaacsim.ros2.control` 0.1.6 that drops `gripper_body_joint` from the URDF the extension builds for the controller manager.
   Remove it once NVIDIA fixes the extension; it warns when the extension version changes.
+- **Wrist camera:** `simulation/camera.py` puts a camera in `camera_color_optical_frame` and publishes the topics of `realsense2_camera` ([ROS interface](../src/manipulation_isaac_sim/README.md#ros-interface)); colour and depth come from one render, so the depth is aligned to colour.
+  The intrinsics are the real D435's at 640x480 from the lab rosbag; the simulated camera is a plain USD camera (square pixels, principal point in the centre, 0.1 % and a few pixels off), and the published `camera_info` states what it renders.
+  Tested (2026-12-10, RTX 3050 Laptop): about 7 Hz with `tick_rate: 12.5`; with the arm at joints [−0.058, −0.223, 0.721, 0.031, 2.176, −0.024] rad (the camera 0.4 m above the rack), `grasp_point_cv` with `config/grasp_point_cv_sim.yaml` finds all 8 caps of the rack tubes in the lab world, and through TF their positions lie within 1.1 mm (mean 0.6 mm) of their poses in the world SDF.
+  In the `home` pose the camera looks up and sees nothing: move the arm to look at the table first.
 
 ## Physics
 
