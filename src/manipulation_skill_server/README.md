@@ -27,7 +27,7 @@ One goal of any of the three actions runs at a time: a `Grip` during a motion en
 
 - `Grip` checks `width_m` and `max_force_n` against the `gripper.*` parameters, then closes the fingers.
   Fingers narrower than `width_m` (beyond `gripper.gap_tolerance_m`) do not move: `GRIP_FAILED`.
-- `Grip` ends with `SUCCESS` when the fingers stop on an object and keep pressing it, with `GRIP_FAILED` when they close to `gripper.trajectory.empty_gap_m` or less.
+- `Grip` ends with `SUCCESS` when the fingers stop on an object and keep pressing it, with `GRIP_FAILED` when they close to `trajectory_gripper.empty_gap_m` or less.
 - `Release` with `width_m` 0 opens to `gripper.open_gap_m`; fingers already as wide or wider (within `gripper.gap_tolerance_m`) do not move, and the result is `SUCCESS`.
 - A cancel request stops the fingers where they are.
 
@@ -50,14 +50,14 @@ One goal of any of the three actions runs at a time: a `Grip` during a motion en
 | `gripper.force_range_n` | double array | required | `[minimum, maximum]` force of a `Grip` |
 | `gripper.default_force_n` | double | required | Force of a `Grip` with `max_force_n` 0 |
 | `gripper.gap_tolerance_m` | double | 0.002 | How far below a target gap the fingers count as there |
-| `gripper.trajectory.joint_name` | string | required | The joint whose position is the fingertip gap |
-| `gripper.trajectory.action` | string | `gripper_controller/follow_joint_trajectory` | `FollowJointTrajectory` action of the gripper's controller |
-| `gripper.trajectory.joint_states_topic` | string | `joint_states` | Topic that carries the gap |
-| `gripper.trajectory.speed_mps` | double | 0.05 | Speed of the commanded gap |
-| `gripper.trajectory.empty_gap_m` | double | 0.003 | A grip stopping at or below this gap held nothing |
-| `gripper.trajectory.stall_time_s`, `stall_distance_m` | double | 0.3, 0.0005 | The fingers count as stopped after moving less than the distance for this long |
-| `gripper.trajectory.hold_s` | double | 3600 | How long a grip keeps pressing if no other gripper command follows |
-| `gripper.trajectory.answer_timeout_s`, `timeout_margin_s`, `state_timeout_s` | double | 5, 5, 1 | Waits for the controller, extra time per motion, age of a usable gap |
+| `trajectory_gripper.joint_name` | string | required | The joint whose position is the fingertip gap |
+| `trajectory_gripper.action` | string | `gripper_controller/follow_joint_trajectory` | `FollowJointTrajectory` action of the gripper's controller |
+| `trajectory_gripper.joint_states_topic` | string | `joint_states` | Topic that carries the gap |
+| `trajectory_gripper.speed_mps` | double | 0.05 | Speed of the commanded gap |
+| `trajectory_gripper.empty_gap_m` | double | 0.003 | A grip stopping at or below this gap held nothing |
+| `trajectory_gripper.stall_time_s`, `stall_distance_m` | double | 0.3, 0.0005 | The fingers count as stopped after moving less than the distance for this long |
+| `trajectory_gripper.hold_s` | double | 3600 | How long a grip keeps pressing if no other gripper command follows |
+| `trajectory_gripper.answer_timeout_s`, `timeout_margin_s`, `state_timeout_s` | double | 5, 5, 1 | Waits for the controller, extra time per motion, age of a usable gap |
 
 The node also needs the MoveIt kinematics, joint limits and planning pipelines of the robot; `move_group` needs the capability `move_group/ExecuteTaskSolutionCapability`.
 `lwa4p_bringup` sets all of this for the LWA 4P ([`config/skill_server.yaml`](../lwa4p_bringup/config/skill_server.yaml)).

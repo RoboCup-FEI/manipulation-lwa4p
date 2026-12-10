@@ -107,8 +107,10 @@ if(BUILD_TESTING)
   foreach(test_name
       test_busy_task_runner
       test_go_to_position_task
-      test_gripper_tasks
-      test_named_pose_table)
+      test_grip_task
+      test_gripper_settings
+      test_named_pose_table
+      test_release_task)
     ament_add_gtest(${test_name} test/${test_name}.cpp)
     target_link_libraries(${test_name} ${PROJECT_NAME}_core)
   endforeach()

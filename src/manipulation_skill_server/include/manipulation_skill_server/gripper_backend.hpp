@@ -9,8 +9,8 @@
 namespace manipulation_skill_server
 {
 
-/// @brief How closing the fingers on an object ended.
-enum class GripStatus
+/// @brief How closing the fingers on an object ended; `GripTask` maps it to an `Outcome`.
+enum class ClosingStatus
 {
   Holding,   ///< The fingers stopped on an object and keep pressing it.
   Empty,     ///< The fingers closed without stopping on an object.
@@ -18,10 +18,10 @@ enum class GripStatus
   Failed,    ///< The gripper reported an error or did not finish in time; the fingers stopped.
 };
 
-/// @brief The end of a grip with a readable cause.
-struct GripExecution
+/// @brief The end of a closing motion with a readable cause.
+struct ClosingResult
 {
-  GripStatus status{GripStatus::Failed};
+  ClosingStatus status{ClosingStatus::Failed};
   std::string message;
 };
 
@@ -46,7 +46,7 @@ public:
   /// @param cancellation Polled while the fingers move.
   /// @return How the grip ended.
   /// @throws std::runtime_error if the fingers are not known to have stopped.
-  virtual GripExecution close(
+  virtual ClosingResult close(
     double object_width_m, double force_n, const CancellationToken & cancellation) = 0;
 
   /// @brief Opens the fingers to a gap wider than the current one and waits until they stop.

@@ -33,25 +33,29 @@ Clock::duration to_clock(std::chrono::duration<double> duration)
   return std::chrono::duration_cast<Clock::duration>(duration);
 }
 
-bool positive_finite(double value)
+std::string non_empty_parameter(
+  rclcpp::Node & node, const std::string & name, const std::string & default_value)
 {
-  return std::isfinite(value) && value > 0.0;
+  std::string value = parameter<std::string>(node, name, default_value);
+  if (value.empty()) {
+    throw std::invalid_argument(name + " must not be empty");
+  }
+  return value;
 }
 
-void validate(const TrajectoryGripperOptions & options)
+double positive_parameter(rclcpp::Node & node, const std::string & name, double default_value)
 {
-  if (options.joint_name.empty() || options.action.empty() || options.joint_states_topic.empty()) {
-    throw std::invalid_argument("the gripper joint, action and joint_states topic must be set");
+  const double value = parameter<double>(node, name, default_value);
+  if (!std::isfinite(value) || value <= 0.0) {
+    throw std::invalid_argument(name + " must be positive and finite");
   }
-  const bool all_positive = positive_finite(options.speed_mps) &&
-    positive_finite(options.empty_gap_m) && positive_finite(options.stall_time.count()) &&
-    positive_finite(options.stall_distance_m) && positive_finite(options.hold.count()) &&
-    positive_finite(options.answer_timeout.count()) &&
-    positive_finite(options.timeout_margin.count()) &&
-    positive_finite(options.state_timeout.count());
-  if (!all_positive) {
-    throw std::invalid_argument("the trajectory gripper settings must be positive and finite");
-  }
+  return value;
+}
+
+std::chrono::duration<double> seconds_parameter(
+  rclcpp::Node & node, const std::string & name, double default_s)
+{
+  return std::chrono::duration<double>(positive_parameter(node, name, default_s));
 }
 
 std::string result_text(const control_msgs::action::FollowJointTrajectory::Result::SharedPtr & r)
@@ -63,53 +67,36 @@ std::string result_text(const control_msgs::action::FollowJointTrajectory::Resul
          (r->error_string.empty() ? "" : " (" + r->error_string + ")");
 }
 
-std::chrono::duration<double> seconds_parameter(
-  rclcpp::Node & node, const std::string & name, std::chrono::duration<double> default_value)
-{
-  return std::chrono::duration<double>(parameter<double>(node, name, default_value.count()));
-}
-
 }  // namespace
 
-TrajectoryGripperOptions load_trajectory_gripper_options(rclcpp::Node & node)
+TrajectoryGripperBackend::TrajectoryGripperBackend(rclcpp::Node::SharedPtr node)
+: node_(std::move(node)),
+  joint_name_(required_parameter<std::string>(*node_, "trajectory_gripper.joint_name")),
+  action_(non_empty_parameter(
+      *node_, "trajectory_gripper.action", "gripper_controller/follow_joint_trajectory")),
+  speed_mps_(positive_parameter(*node_, "trajectory_gripper.speed_mps", 0.05)),
+  empty_gap_m_(positive_parameter(*node_, "trajectory_gripper.empty_gap_m", 0.003)),
+  stall_time_(seconds_parameter(*node_, "trajectory_gripper.stall_time_s", 0.3)),
+  stall_distance_m_(positive_parameter(*node_, "trajectory_gripper.stall_distance_m", 0.0005)),
+  hold_(seconds_parameter(*node_, "trajectory_gripper.hold_s", 3600.0)),
+  answer_timeout_(seconds_parameter(*node_, "trajectory_gripper.answer_timeout_s", 5.0)),
+  timeout_margin_(seconds_parameter(*node_, "trajectory_gripper.timeout_margin_s", 5.0)),
+  state_timeout_(seconds_parameter(*node_, "trajectory_gripper.state_timeout_s", 1.0))
 {
-  const std::string prefix = "gripper.trajectory.";
-  const TrajectoryGripperOptions defaults;
-  TrajectoryGripperOptions options;
-  options.joint_name = required_parameter<std::string>(node, prefix + "joint_name");
-  options.action = parameter<std::string>(node, prefix + "action", defaults.action);
-  options.joint_states_topic =
-    parameter<std::string>(node, prefix + "joint_states_topic", defaults.joint_states_topic);
-  options.speed_mps = parameter<double>(node, prefix + "speed_mps", defaults.speed_mps);
-  options.empty_gap_m = parameter<double>(node, prefix + "empty_gap_m", defaults.empty_gap_m);
-  options.stall_time = seconds_parameter(node, prefix + "stall_time_s", defaults.stall_time);
-  options.stall_distance_m =
-    parameter<double>(node, prefix + "stall_distance_m", defaults.stall_distance_m);
-  options.hold = seconds_parameter(node, prefix + "hold_s", defaults.hold);
-  options.answer_timeout =
-    seconds_parameter(node, prefix + "answer_timeout_s", defaults.answer_timeout);
-  options.timeout_margin =
-    seconds_parameter(node, prefix + "timeout_margin_s", defaults.timeout_margin);
-  options.state_timeout =
-    seconds_parameter(node, prefix + "state_timeout_s", defaults.state_timeout);
-  return options;
-}
-
-TrajectoryGripperBackend::TrajectoryGripperBackend(
-  rclcpp::Node::SharedPtr node, TrajectoryGripperOptions options)
-: node_(std::move(node)), options_(std::move(options))
-{
-  validate(options_);
-  client_ = rclcpp_action::create_client<FollowJointTrajectory>(node_, options_.action);
+  if (joint_name_.empty()) {
+    throw std::invalid_argument("trajectory_gripper.joint_name must not be empty");
+  }
+  client_ = rclcpp_action::create_client<FollowJointTrajectory>(node_, action_);
   joint_states_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-    options_.joint_states_topic, rclcpp::QoS(10),
+    non_empty_parameter(*node_, "trajectory_gripper.joint_states_topic", "joint_states"),
+    rclcpp::QoS(10),
     [this](const sensor_msgs::msg::JointState & message) {on_joint_state(message);});
 }
 
 std::optional<double> TrajectoryGripperBackend::gap_m()
 {
   std::lock_guard<std::mutex> lock(state_mutex_);
-  if (!latest_gap_m_ || Clock::now() - latest_gap_time_ > to_clock(options_.state_timeout)) {
+  if (!latest_gap_m_ || Clock::now() - latest_gap_time_ > to_clock(state_timeout_)) {
     return std::nullopt;
   }
   return latest_gap_m_;
@@ -117,7 +104,7 @@ std::optional<double> TrajectoryGripperBackend::gap_m()
 
 void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState & message)
 {
-  const auto joint = std::find(message.name.begin(), message.name.end(), options_.joint_name);
+  const auto joint = std::find(message.name.begin(), message.name.end(), joint_name_);
   if (joint == message.name.end()) {
     return;
   }
@@ -130,82 +117,87 @@ void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState
   latest_gap_time_ = Clock::now();
 }
 
-GripExecution TrajectoryGripperBackend::close(
+ClosingResult TrajectoryGripperBackend::close(
   double object_width_m, double force_n, const CancellationToken & cancellation)
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
-    return {GripStatus::Failed, "no current gap of " + options_.joint_name};
+    return {ClosingStatus::Failed, "no current gap of " + joint_name_};
   }
   RCLCPP_INFO(
     node_->get_logger(),
     "grip: this gripper sets no force; %.0f N is not applied, the finger drive decides", force_n);
 
-  const auto closing = travel_time(*start_gap, 0.0);
+  const auto closing_time = travel_time(*start_gap, 0.0);
   const SentGoal<FollowJointTrajectory> sent = send_goal(
-    *client_, make_goal({{0.0, closing}, {0.0, closing + options_.hold}}),
-    to_clock(options_.answer_timeout), cancellation, SERVER_NAME);
+    *client_, make_goal({{0.0, closing_time}, {0.0, closing_time + hold_}}),
+    to_clock(answer_timeout_), cancellation, SERVER_NAME);
   switch (sent.status) {
     case SendStatus::Sent:
-      break;
+      return wait_until_fingers_stop(sent.handle, object_width_m, closing_time, cancellation);
     case SendStatus::Canceled:
-      return {GripStatus::Canceled, "canceled before the fingers moved"};
+      return {ClosingStatus::Canceled, "canceled before the fingers moved"};
     case SendStatus::NoServer:
-      return {GripStatus::Failed, "no gripper action " + options_.action};
+      return {ClosingStatus::Failed, "no gripper action " + action_};
     case SendStatus::Rejected:
-      return {GripStatus::Failed, "the gripper controller rejected the grip"};
+      return {ClosingStatus::Failed, "the gripper controller rejected the grip"};
   }
+  return {ClosingStatus::Failed, "unknown send status"};
+}
 
-  auto result_future = client_->async_get_result(sent.handle);
+ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
+  const GoalHandle::SharedPtr & handle, double object_width_m,
+  std::chrono::duration<double> closing_time, const CancellationToken & cancellation)
+{
+  auto result_future = client_->async_get_result(handle);
   const auto context = node_->get_node_base_interface()->get_context();
-  const auto deadline = Clock::now() + to_clock(closing + options_.timeout_margin);
-  double anchor_gap = *start_gap;
+  const auto deadline = Clock::now() + to_clock(closing_time + timeout_margin_);
+  // The fingers count as stopped once they stay within stall_distance_m_ of this gap.
+  std::optional<double> anchor_gap;
   auto anchor_time = Clock::now();
   while (result_future.wait_for(POLL_PERIOD) != std::future_status::ready) {
     if (!rclcpp::ok(context)) {
       throw std::runtime_error("ROS shut down during a grip; the fingers may still move");
     }
     if (cancellation.cancel_requested()) {
-      return stop_grip(sent.handle, result_future, GripStatus::Canceled, "fingers stopped");
+      return stop_closing(handle, result_future, ClosingStatus::Canceled, "fingers stopped");
     }
     const std::optional<double> gap = gap_m();
     if (!gap) {
-      return stop_grip(
-        sent.handle, result_future, GripStatus::Failed, "lost the gap of " + options_.joint_name);
+      return stop_closing(
+        handle, result_future, ClosingStatus::Failed, "lost the gap of " + joint_name_);
     }
     if (Clock::now() > deadline) {
-      return stop_grip(
-        sent.handle, result_future, GripStatus::Failed,
+      return stop_closing(
+        handle, result_future, ClosingStatus::Failed,
         "the fingers did not stop in time; stopped them at " + gap_text(*gap));
     }
-    if (std::abs(*gap - anchor_gap) > options_.stall_distance_m) {
-      anchor_gap = *gap;
+    if (!anchor_gap || std::abs(*gap - *anchor_gap) > stall_distance_m_) {
+      anchor_gap = gap;
       anchor_time = Clock::now();
-      continue;
-    }
-    if (Clock::now() - anchor_time >= to_clock(options_.stall_time)) {
+    } else if (Clock::now() - anchor_time >= to_clock(stall_time_)) {
       // The goal stays active: the fingers keep pressing until the next gripper command.
-      if (*gap > options_.empty_gap_m) {
+      if (*gap > empty_gap_m_) {
         return {
-          GripStatus::Holding,
+          ClosingStatus::Holding,
           "holding at " + gap_text(*gap) + ", expected " + gap_text(object_width_m)};
       }
-      return {GripStatus::Empty, "closed to " + gap_text(*gap) + " without an object"};
+      return {ClosingStatus::Empty, "closed to " + gap_text(*gap) + " without an object"};
     }
   }
   return {
-    GripStatus::Failed,
+    ClosingStatus::Failed,
     "the gripper controller ended the grip: " + result_text(result_future.get().result)};
 }
 
-GripExecution TrajectoryGripperBackend::stop_grip(
+ClosingResult TrajectoryGripperBackend::stop_closing(
   const GoalHandle::SharedPtr & handle,
-  std::shared_future<GoalHandle::WrappedResult> & result_future, GripStatus status,
+  std::shared_future<GoalHandle::WrappedResult> & result_future, ClosingStatus status,
   const std::string & message)
 {
   cancel_and_wait(
     *client_, handle, result_future, node_->get_node_base_interface()->get_context(),
-    to_clock(options_.answer_timeout), SERVER_NAME);
+    to_clock(answer_timeout_), SERVER_NAME);
   return {status, message};
 }
 
@@ -214,26 +206,26 @@ ExecutionResult TrajectoryGripperBackend::open_to(
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
-    return {ExecutionStatus::Failed, "no current gap of " + options_.joint_name};
+    return {ExecutionStatus::Failed, "no current gap of " + joint_name_};
   }
-  const auto opening = travel_time(*start_gap, target_gap_m);
+  const auto opening_time = travel_time(*start_gap, target_gap_m);
   const SentGoal<FollowJointTrajectory> sent = send_goal(
-    *client_, make_goal({{target_gap_m, opening}}), to_clock(options_.answer_timeout),
-    cancellation, SERVER_NAME);
+    *client_, make_goal({{target_gap_m, opening_time}}), to_clock(answer_timeout_), cancellation,
+    SERVER_NAME);
   switch (sent.status) {
     case SendStatus::Sent:
       break;
     case SendStatus::Canceled:
       return {ExecutionStatus::Canceled, "canceled before the fingers moved"};
     case SendStatus::NoServer:
-      return {ExecutionStatus::Failed, "no gripper action " + options_.action};
+      return {ExecutionStatus::Failed, "no gripper action " + action_};
     case SendStatus::Rejected:
       return {ExecutionStatus::Failed, "the gripper controller rejected the motion"};
   }
 
   const WaitedGoal<FollowJointTrajectory> waited = wait_for_goal(
     *client_, sent.handle, node_->get_node_base_interface()->get_context(),
-    Clock::now() + to_clock(opening + options_.timeout_margin), to_clock(options_.answer_timeout),
+    Clock::now() + to_clock(opening_time + timeout_margin_), to_clock(answer_timeout_),
     cancellation, SERVER_NAME);
   if (waited.result.code == rclcpp_action::ResultCode::SUCCEEDED) {
     return {ExecutionStatus::Succeeded, "opened to " + gap_text(target_gap_m)};
@@ -253,12 +245,12 @@ TrajectoryGripperBackend::FollowJointTrajectory::Goal TrajectoryGripperBackend::
   const std::vector<GapPoint> & points) const
 {
   FollowJointTrajectory::Goal goal;
-  goal.trajectory.joint_names = {options_.joint_name};
+  goal.trajectory.joint_names = {joint_name_};
   for (const GapPoint & point : points) {
     trajectory_msgs::msg::JointTrajectoryPoint message;
     message.positions = {point.gap_m};
-    message.time_from_start = rclcpp::Duration(
-      std::chrono::duration_cast<std::chrono::nanoseconds>(point.time));
+    message.time_from_start =
+      rclcpp::Duration(std::chrono::duration_cast<std::chrono::nanoseconds>(point.time));
     goal.trajectory.points.push_back(message);
   }
   return goal;
@@ -268,7 +260,7 @@ std::chrono::duration<double> TrajectoryGripperBackend::travel_time(
   double from_m, double to_m) const
 {
   return std::max(
-    MIN_TRAVEL_TIME, std::chrono::duration<double>(std::abs(to_m - from_m) / options_.speed_mps));
+    MIN_TRAVEL_TIME, std::chrono::duration<double>(std::abs(to_m - from_m) / speed_mps_));
 }
 
 }  // namespace manipulation_skill_server

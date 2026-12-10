@@ -24,10 +24,7 @@ ReleaseResult make_result(OutcomeCode code, std::string message)
 ReleaseTask::ReleaseTask(
   std::unique_ptr<TaskContext<ReleaseResult>> context, ReleaseRequest request,
   GripperBackend & gripper, const GripperSettings & settings)
-: Task<ReleaseResult>(std::move(context)),
-  request_(request),
-  gripper_(gripper),
-  settings_(settings)
+: Task<ReleaseResult>(std::move(context)), request_(request), gripper_(gripper), settings_(settings)
 {
 }
 

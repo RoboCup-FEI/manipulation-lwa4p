@@ -474,7 +474,7 @@ TEST_F(SkillServerTest, GripSucceedsWithTheDefaultForceFromParameters)
 TEST_F(SkillServerTest, GripOnNothingIsAbortedWithGripFailed)
 {
   start();
-  gripper_->grip_result = {GripStatus::Empty, "closed to 0.0 mm"};
+  gripper_->grip_result = {ClosingStatus::Empty, "closed to 0.0 mm"};
 
   const Finished<Grip> finished = grip(0.03);
 
@@ -550,7 +550,7 @@ TEST_F(SkillServerTest, CanceledGripEndsWithCanceledStatus)
       while (!cancellation.cancel_requested() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
-      gripper_->grip_result = {GripStatus::Canceled, "fingers stopped"};
+      gripper_->grip_result = {ClosingStatus::Canceled, "fingers stopped"};
     };
   Grip::Goal goal;
   goal.width_m = 0.03;

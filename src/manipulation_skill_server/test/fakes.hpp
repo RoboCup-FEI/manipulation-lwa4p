@@ -1,8 +1,11 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
@@ -14,6 +17,7 @@
 #include <vector>
 
 #include "manipulation_skill_server/gripper_backend.hpp"
+#include "manipulation_skill_server/gripper_settings.hpp"
 #include "manipulation_skill_server/motion_backend.hpp"
 #include "manipulation_skill_server/task.hpp"
 #include "manipulation_skill_server/types.hpp"
@@ -173,7 +177,7 @@ public:
   // Script.
   /// The gap `gap_m()` returns; empty means the state is unknown.
   std::optional<double> gap{0.05};
-  GripExecution grip_result{GripStatus::Holding, "holding"};
+  ClosingResult grip_result{ClosingStatus::Holding, "holding"};
   ExecutionResult open_result{ExecutionStatus::Succeeded, ""};
   /// Runs inside `close()` and `open_to()`, for example to wait for cancellation or to throw.
   std::function<void(const CancellationToken &)> during_motion;
@@ -186,7 +190,7 @@ public:
 
   std::optional<double> gap_m() override {return gap;}
 
-  GripExecution close(
+  ClosingResult close(
     double object_width_m, double force_n, const CancellationToken & cancellation) override
   {
     ++close_calls;
@@ -207,5 +211,26 @@ public:
     return open_result;
   }
 };
+
+/// @brief Settings close to the WSG 50 on the LWA 4P.
+inline GripperSettings wsg_settings()
+{
+  return GripperSettings(0.0895, 0.085, ForceRange{5.0, 80.0}, 35.0, 0.002);
+}
+
+/// Runs a task as the runner does and returns the one result it adds to the record.
+template<typename TaskT, typename ResultT, typename RequestT>
+ResultT run_task(
+  RequestT request, FakeGripperBackend & gripper, const GripperSettings & settings,
+  const std::shared_ptr<ResultRecord<ResultT>> & record)
+{
+  const std::size_t results_before = record->results().size();
+  TaskT task(std::make_unique<FakeTaskContext<ResultT>>(record), request, gripper, settings);
+  task.execute();
+  task.finish();
+  const auto results = record->results();
+  EXPECT_EQ(results.size(), results_before + 1);
+  return results.size() == results_before ? ResultT{} : results.back();
+}
 
 }  // namespace manipulation_skill_server::test

@@ -45,4 +45,14 @@ GripperSettings::GripperSettings(
   }
 }
 
+double GripperSettings::max_gap_m() const {return max_gap_m_;}
+
+double GripperSettings::open_gap_m() const {return open_gap_m_;}
+
+const ForceRange & GripperSettings::force_range() const {return force_range_;}
+
+double GripperSettings::default_force_n() const {return default_force_n_;}
+
+double GripperSettings::gap_tolerance_m() const {return gap_tolerance_m_;}
+
 }  // namespace manipulation_skill_server

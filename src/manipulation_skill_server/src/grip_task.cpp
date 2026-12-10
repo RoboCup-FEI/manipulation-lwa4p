@@ -27,12 +27,9 @@ std::string force_text(double force_n)
 }  // namespace
 
 GripTask::GripTask(
-  std::unique_ptr<TaskContext<GripResult>> context, GripRequest request,
-  GripperBackend & gripper, const GripperSettings & settings)
-: Task<GripResult>(std::move(context)),
-  request_(request),
-  gripper_(gripper),
-  settings_(settings)
+  std::unique_ptr<TaskContext<GripResult>> context, GripRequest request, GripperBackend & gripper,
+  const GripperSettings & settings)
+: Task<GripResult>(std::move(context)), request_(request), gripper_(gripper), settings_(settings)
 {
 }
 
@@ -51,22 +48,22 @@ GripResult GripTask::run()
   }
   if (*gap + settings_.gap_tolerance_m() < request_.width_m) {
     return make_result(
-      OutcomeCode::GripFailed,
-      "the fingers at " + gap_text(*gap) + " are narrower than the object width " +
-      gap_text(request_.width_m) + "; open them with Release first");
+      OutcomeCode::GripFailed, "the fingers at " + gap_text(*gap) +
+                                 " are narrower than the object width " +
+                                 gap_text(request_.width_m) + "; open them with Release first");
   }
 
   const double force_n =
     request_.max_force_n == 0.0 ? settings_.default_force_n() : request_.max_force_n;
-  const GripExecution grip = gripper_.close(request_.width_m, force_n, cancellation());
+  const ClosingResult grip = gripper_.close(request_.width_m, force_n, cancellation());
   switch (grip.status) {
-    case GripStatus::Holding:
+    case ClosingStatus::Holding:
       return make_result(OutcomeCode::Success, grip.message);
-    case GripStatus::Empty:
+    case ClosingStatus::Empty:
       return make_result(OutcomeCode::GripFailed, grip.message);
-    case GripStatus::Canceled:
+    case ClosingStatus::Canceled:
       return make_result(OutcomeCode::Canceled, grip.message);
-    case GripStatus::Failed:
+    case ClosingStatus::Failed:
       return make_result(OutcomeCode::ExecutionFailed, grip.message);
   }
   return make_result(OutcomeCode::ExecutionFailed, grip.message);

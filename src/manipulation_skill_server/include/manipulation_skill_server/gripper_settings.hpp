@@ -33,19 +33,19 @@ public:
     double gap_tolerance_m);
 
   /// @return The widest fingertip gap.
-  double max_gap_m() const {return max_gap_m_;}
+  double max_gap_m() const;
 
   /// @return The gap `Release` opens to when its goal gives none.
-  double open_gap_m() const {return open_gap_m_;}
+  double open_gap_m() const;
 
   /// @return The gripping forces a goal may ask for.
-  const ForceRange & force_range() const {return force_range_;}
+  const ForceRange & force_range() const;
 
   /// @return The force of a goal that asks for none.
-  double default_force_n() const {return default_force_n_;}
+  double default_force_n() const;
 
   /// @return How far below a target gap the fingers count as there.
-  double gap_tolerance_m() const {return gap_tolerance_m_;}
+  double gap_tolerance_m() const;
 
 private:
   double max_gap_m_;

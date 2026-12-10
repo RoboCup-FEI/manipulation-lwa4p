@@ -40,8 +40,8 @@ public:
   /// @param gripper The gripper backend; must outlive the task.
   /// @param settings The gripper configuration.
   GripTask(
-    std::unique_ptr<TaskContext<GripResult>> context, GripRequest request,
-    GripperBackend & gripper, const GripperSettings & settings);
+    std::unique_ptr<TaskContext<GripResult>> context, GripRequest request, GripperBackend & gripper,
+    const GripperSettings & settings);
 
 protected:
   /// @throws Whatever the backend throws.
