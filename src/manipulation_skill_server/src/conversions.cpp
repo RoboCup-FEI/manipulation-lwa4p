@@ -84,6 +84,30 @@ GoToPosition::Result to_ros_result(const GoToPositionResult & result)
   return msg;
 }
 
+GripRequest to_request(const manipulation_interfaces::action::Grip::Goal & goal)
+{
+  return GripRequest{goal.width_m, goal.max_force_n};
+}
+
+manipulation_interfaces::action::Grip::Result to_ros_result(const GripResult & result)
+{
+  manipulation_interfaces::action::Grip::Result msg;
+  msg.outcome = to_msg(result.outcome);
+  return msg;
+}
+
+ReleaseRequest to_request(const manipulation_interfaces::action::Release::Goal & goal)
+{
+  return ReleaseRequest{goal.width_m};
+}
+
+manipulation_interfaces::action::Release::Result to_ros_result(const ReleaseResult & result)
+{
+  manipulation_interfaces::action::Release::Result msg;
+  msg.outcome = to_msg(result.outcome);
+  return msg;
+}
+
 OutcomeMsg to_msg(const Outcome & outcome)
 {
   OutcomeMsg msg;

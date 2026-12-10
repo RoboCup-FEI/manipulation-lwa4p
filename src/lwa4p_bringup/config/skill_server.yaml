@@ -25,3 +25,20 @@ skill_server:
       home: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       work1: [0.0, 0.0, 1.4735, 0.0, 0.0, 0.0]
       work2: [0.0, -0.3094, 1.414, 0.8955, 0.0, 0.0]
+
+    # The WSG 50 with Tomas's fingers. The values match lwa4p_driver's gripper_node
+    # (config/gripper.yaml: default 35 N, open 85 mm; force range 5..80 N) and the model
+    # (wsg50.urdf.xacro: gap_max 89.5 mm).
+    gripper:
+      max_gap_m: 0.0895
+      open_gap_m: 0.085
+      force_range_n: [5.0, 80.0]
+      default_force_n: 35.0
+      # Equal to the goal tolerance of gripper_joint in Isaac's gripper_controller.
+      gap_tolerance_m: 0.002
+
+    # The gripper backend. Isaac Sim: gripper_controller is a JointTrajectoryController on
+    # gripper_joint. Not on mock hardware (GripperActionController) or the real arm
+    # (gripper_node): there Grip and Release end with EXECUTION_FAILED, nothing moves.
+    trajectory_gripper:
+      joint_name: gripper_joint

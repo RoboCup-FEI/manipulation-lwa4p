@@ -46,12 +46,12 @@ struct PlanResult
   std::string message;
 };
 
-/// @brief How the execution of a planned motion ended.
+/// @brief How the execution of a motion of the arm or the gripper ended.
 enum class ExecutionStatus
 {
-  Succeeded,  ///< The arm reached the target and is at rest.
-  Canceled,   ///< The caller cancelled; the arm stopped on the way and is at rest.
-  Failed,     ///< The arm or its controller failed; the arm stopped on the way and is at rest.
+  Succeeded,  ///< The joints reached the target and are at rest.
+  Canceled,   ///< The caller cancelled; the joints stopped on the way and are at rest.
+  Failed,     ///< The joints or their controller failed; they stopped on the way and are at rest.
 };
 
 /// @brief The end of an execution with a readable cause.
