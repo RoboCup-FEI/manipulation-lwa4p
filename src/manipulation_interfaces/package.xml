@@ -4,8 +4,8 @@
   <name>manipulation_interfaces</name>
   <version>0.1.0</version>
   <description>
-    Actions and messages of the manipulation skill server: GoToPosition, its TCP candidate
-    and the shared outcome message.
+    Actions and messages of the manipulation skill server: GoToPosition with its TCP candidate,
+    Grip, Release and the shared outcome message.
   </description>
   <maintainer email="165507983+dmitriiognev@users.noreply.github.com">Dmitrii Ognev</maintainer>
   <license>MIT</license>

@@ -14,10 +14,11 @@ The names are hardware-agnostic; robot specifics come from the server configurat
 | Interface | Kind | Purpose |
 | --- | --- | --- |
 | `GoToPosition` | action | Move the TCP to the best of several candidate poses, or the arm to a named pose |
+| `Grip` | action | Close the gripper on an object and confirm that it holds it |
+| `Release` | action | Open the fingers to at least a gap |
 | `TcpCandidate` | message | One candidate TCP pose with a quality estimate |
 | `Outcome` | message | How an action ended: code and readable message |
 
-`Grip` and `Release` will be added here.
 
 ## GoToPosition
 
@@ -41,6 +42,27 @@ The action has no feedback in v1.
 
 Every motion ends at rest.
 The server never grips, releases or lifts as part of `GoToPosition`.
+
+## Grip and Release
+
+Both act at the current arm pose and never move the arm.
+Widths are fingertip gaps in metres.
+
+- `Grip`: `width_m` is the expected object width (> 0), `max_force_n` the gripping force (0 = the server's default; otherwise within the gripper's range).
+  `SUCCESS` means the fingers stopped on an object, which the gripper now holds; `GRIP_FAILED` means they closed without stopping on one.
+  Open the fingers wider than `width_m` first.
+- `Release`: `width_m` is the gap to open to (0 = the server's open width; otherwise not above the gripper's maximum).
+  `Release` never closes the fingers: if they are already as wide or wider, nothing moves and the result is `SUCCESS`.
+
+A pick from grasp candidates, for example perception's `DetectGrasps` result, maps onto the three actions:
+
+1. `GoToPosition` with `PTP` to the pre-grasp poses of all candidates; the result names the selected candidate.
+2. `Release` with the selected candidate's opening (perception's `gap_m`).
+3. `GoToPosition` with `LIN` to the selected candidate's grasp pose.
+4. `Grip` with the selected candidate's object width (perception's `contact_span_m`).
+
+The caller owns this sequence; the server never chains actions on its own.
+Neither action has feedback in v1.
 
 ## Outcomes and action status
 
