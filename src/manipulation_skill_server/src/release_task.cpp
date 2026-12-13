@@ -42,15 +42,17 @@ ReleaseResult ReleaseTask::run()
     return make_result(OutcomeCode::ExecutionFailed, "the gripper state is unknown");
   }
   const double target = request_.width_m == 0.0 ? settings_.open_gap_m() : request_.width_m;
-  if (*gap + settings_.gap_tolerance_m() >= target) {
-    return make_result(
-      OutcomeCode::Success,
-      "the fingers at " + gap_text(*gap) + " are already open to " + gap_text(target));
-  }
-
-  const ExecutionResult opened = gripper_.open_to(target, cancellation());
+  // Fingers already open enough still get a command, to their current gap: it ends a grip
+  // that keeps pressing an object.
+  const bool already_open = *gap + settings_.gap_tolerance_m() >= target;
+  const ExecutionResult opened = gripper_.open_to(already_open ? *gap : target, cancellation());
   switch (opened.status) {
     case ExecutionStatus::Succeeded:
+      if (already_open) {
+        return make_result(
+          OutcomeCode::Success,
+          "the fingers at " + gap_text(*gap) + " are already open to " + gap_text(target));
+      }
       return make_result(OutcomeCode::Success, opened.message);
     case ExecutionStatus::Canceled:
       return make_result(OutcomeCode::Canceled, opened.message);

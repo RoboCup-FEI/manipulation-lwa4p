@@ -47,20 +47,31 @@ TEST_F(ReleaseTaskTest, ZeroOpensToTheOpenGap)
   EXPECT_DOUBLE_EQ(gripper_.opened_to_m[0], 0.085);
 }
 
-TEST_F(ReleaseTaskTest, NeverClosesTheFingers)
+TEST_F(ReleaseTaskTest, NeverClosesTheFingersButEndsAGrip)
 {
   gripper_.gap = 0.07;
   const ReleaseResult result = run(0.05);
   EXPECT_EQ(result.outcome.code, OutcomeCode::Success);
   EXPECT_NE(result.outcome.message.find("already open"), std::string::npos);
-  EXPECT_TRUE(gripper_.opened_to_m.empty());
+  ASSERT_EQ(gripper_.opened_to_m.size(), 1u);
+  EXPECT_DOUBLE_EQ(gripper_.opened_to_m[0], 0.07);
 }
 
-TEST_F(ReleaseTaskTest, FingersWithinToleranceDoNotMove)
+TEST_F(ReleaseTaskTest, FingersWithinToleranceStayWhereTheyAre)
 {
   gripper_.gap = 0.0485;
   EXPECT_EQ(run(0.05).outcome.code, OutcomeCode::Success);
-  EXPECT_TRUE(gripper_.opened_to_m.empty());
+  ASSERT_EQ(gripper_.opened_to_m.size(), 1u);
+  EXPECT_DOUBLE_EQ(gripper_.opened_to_m[0], 0.0485);
+}
+
+TEST_F(ReleaseTaskTest, AlreadyOpenFingersThatDoNotStopFail)
+{
+  gripper_.gap = 0.07;
+  gripper_.open_result = {ExecutionStatus::Failed, "aborted"};
+  const ReleaseResult result = run(0.05);
+  EXPECT_EQ(result.outcome.code, OutcomeCode::ExecutionFailed);
+  EXPECT_EQ(result.outcome.message, "aborted");
 }
 
 TEST_F(ReleaseTaskTest, MapsEveryExecutionStatus)

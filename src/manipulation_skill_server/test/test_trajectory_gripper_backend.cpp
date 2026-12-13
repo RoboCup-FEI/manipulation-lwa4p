@@ -226,6 +226,35 @@ TEST_F(TrajectoryGripperBackendTest, GapIsUnknownWithoutJointStates)
   EXPECT_EQ(fake_->goals, 0);
 }
 
+TEST_F(TrajectoryGripperBackendTest, NonFiniteGapIsUnknown)
+{
+  auto & gripper = backend();
+  for (const double gap : {std::numeric_limits<double>::infinity(), NO_OBJECT}) {
+    fake_->gap_m = gap;
+    std::this_thread::sleep_for(50ms);
+    EXPECT_FALSE(gripper.gap_m().has_value()) << gap;
+  }
+  fake_->gap_m = 0.04;
+  std::this_thread::sleep_for(50ms);
+  EXPECT_TRUE(gripper.gap_m().has_value());
+}
+
+TEST_F(TrajectoryGripperBackendTest, GripFailsWhenJointStatesStop)
+{
+  auto & gripper = backend();
+  std::thread silencer([this]() {
+      std::this_thread::sleep_for(50ms);
+      fake_->publish = false;
+    });
+  const ClosingResult grip = gripper.close(0.03, 35.0, cancellation_);
+  silencer.join();
+  EXPECT_EQ(grip.status, ClosingStatus::Failed) << grip.message;
+  // The grip was stopped, so the fingers no longer close.
+  const double stopped_at = fake_->gap_m.load();
+  std::this_thread::sleep_for(100ms);
+  EXPECT_DOUBLE_EQ(fake_->gap_m.load(), stopped_at);
+}
+
 TEST_F(TrajectoryGripperBackendTest, GripOnAnObjectHolds)
 {
   fake_->object_m = 0.03;
@@ -280,6 +309,18 @@ TEST_F(TrajectoryGripperBackendTest, OpenAfterAGripReleasesTheObject)
   const ExecutionResult opened = gripper.open_to(0.07, cancellation_);
   EXPECT_EQ(opened.status, ExecutionStatus::Succeeded) << opened.message;
   EXPECT_EQ(fake_->goals, 2);
+}
+
+TEST_F(TrajectoryGripperBackendTest, OpenToTheCurrentGapEndsAGrip)
+{
+  fake_->object_m = 0.03;
+  auto & gripper = backend();
+  ASSERT_EQ(gripper.close(0.03, 35.0, cancellation_).status, ClosingStatus::Holding);
+  const ExecutionResult opened = gripper.open_to(fake_->gap_m.load(), cancellation_);
+  EXPECT_EQ(opened.status, ExecutionStatus::Succeeded) << opened.message;
+  fake_->object_m = NO_OBJECT;
+  std::this_thread::sleep_for(100ms);
+  EXPECT_NEAR(fake_->gap_m.load(), 0.03, 1e-9);
 }
 
 TEST_F(TrajectoryGripperBackendTest, CancelBeforeSendingMovesNothing)

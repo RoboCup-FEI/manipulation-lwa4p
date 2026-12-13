@@ -24,7 +24,8 @@ namespace manipulation_skill_server
 /// the simulated finger drive makes, and the requested force is only logged.
 /// A grip commands the gap to 0 and keeps that goal active for `trajectory_gripper.hold_s`, so
 /// the fingers keep pressing an object while the arm moves; holding is detected from
-/// `joint_states`, when the fingers stop above `trajectory_gripper.empty_gap_m`. The
+/// `joint_states` received after the command, when the fingers stop above
+/// `trajectory_gripper.empty_gap_m`. A gap that is not finite counts as unknown. The
 /// controller's `goal_time` does not end the grip early, since it counts only after the last
 /// trajectory point.
 /// The node's executor must spin while the backend waits for the controller: the client and
@@ -62,6 +63,13 @@ private:
   using GoalHandle = rclcpp_action::ClientGoalHandle<FollowJointTrajectory>;
   using Clock = std::chrono::steady_clock;
 
+  /// One gap from `joint_states` and when it arrived.
+  struct GapSample
+  {
+    double gap_m;
+    Clock::time_point received;
+  };
+
   /// One point of the gap trajectory: the gap and its time from the start.
   struct GapPoint
   {
@@ -70,6 +78,8 @@ private:
   };
 
   void on_joint_state(const sensor_msgs::msg::JointState & message);
+  /// The latest gap if it is younger than `state_timeout_`.
+  std::optional<GapSample> fresh_sample();
   FollowJointTrajectory::Goal make_goal(const std::vector<GapPoint> & points) const;
   std::chrono::duration<double> travel_time(double from_m, double to_m) const;
   ClosingResult wait_until_fingers_stop(
@@ -95,8 +105,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_states_;
 
   std::mutex state_mutex_;
-  std::optional<double> latest_gap_m_;
-  Clock::time_point latest_gap_time_;
+  std::optional<GapSample> latest_sample_;
 };
 
 }  // namespace manipulation_skill_server

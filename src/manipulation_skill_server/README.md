@@ -28,7 +28,7 @@ One goal of any of the three actions runs at a time: a `Grip` during a motion en
 - `Grip` checks `width_m` and `max_force_n` against the `gripper.*` parameters, then closes the fingers.
   Fingers narrower than `width_m` (beyond `gripper.gap_tolerance_m`) do not move: `GRIP_FAILED`.
 - `Grip` ends with `SUCCESS` when the fingers stop on an object and keep pressing it, with `GRIP_FAILED` when they close to `trajectory_gripper.empty_gap_m` or less.
-- `Release` with `width_m` 0 opens to `gripper.open_gap_m`; fingers already as wide or wider (within `gripper.gap_tolerance_m`) do not move, and the result is `SUCCESS`.
+- `Release` with `width_m` 0 opens to `gripper.open_gap_m`; fingers already as wide or wider (within `gripper.gap_tolerance_m`) get a command to their current gap, which ends a grip that still presses an object, and the result is `SUCCESS`.
 - A cancel request stops the fingers where they are.
 
 ### Parameters
@@ -55,7 +55,7 @@ One goal of any of the three actions runs at a time: a `Grip` during a motion en
 | `trajectory_gripper.joint_states_topic` | string | `joint_states` | Topic that carries the gap |
 | `trajectory_gripper.speed_mps` | double | 0.05 | Speed of the commanded gap |
 | `trajectory_gripper.empty_gap_m` | double | 0.003 | A grip stopping at or below this gap held nothing |
-| `trajectory_gripper.stall_time_s`, `stall_distance_m` | double | 0.3, 0.0005 | The fingers count as stopped after moving less than the distance for this long |
+| `trajectory_gripper.stall_time_s`, `stall_distance_m` | double | 0.3, 0.0005 | The fingers count as stopped after moving less than the distance for this long, in joint states that arrived after the command |
 | `trajectory_gripper.hold_s` | double | 3600 | How long a grip keeps pressing if no other gripper command follows |
 | `trajectory_gripper.answer_timeout_s`, `timeout_margin_s`, `state_timeout_s` | double | 5, 5, 1 | Waits for the controller, extra time per motion, age of a usable gap |
 

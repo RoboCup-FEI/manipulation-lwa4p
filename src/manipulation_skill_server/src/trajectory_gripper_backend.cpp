@@ -95,11 +95,20 @@ TrajectoryGripperBackend::TrajectoryGripperBackend(rclcpp::Node::SharedPtr node)
 
 std::optional<double> TrajectoryGripperBackend::gap_m()
 {
-  std::lock_guard<std::mutex> lock(state_mutex_);
-  if (!latest_gap_m_ || Clock::now() - latest_gap_time_ > to_clock(state_timeout_)) {
+  const std::optional<GapSample> sample = fresh_sample();
+  if (!sample) {
     return std::nullopt;
   }
-  return latest_gap_m_;
+  return sample->gap_m;
+}
+
+std::optional<TrajectoryGripperBackend::GapSample> TrajectoryGripperBackend::fresh_sample()
+{
+  std::lock_guard<std::mutex> lock(state_mutex_);
+  if (!latest_sample_ || Clock::now() - latest_sample_->received > to_clock(state_timeout_)) {
+    return std::nullopt;
+  }
+  return latest_sample_;
 }
 
 void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState & message)
@@ -112,9 +121,16 @@ void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState
   if (index >= message.position.size()) {
     return;
   }
+  const double gap = message.position[index];
   std::lock_guard<std::mutex> lock(state_mutex_);
-  latest_gap_m_ = message.position[index];
-  latest_gap_time_ = Clock::now();
+  if (!std::isfinite(gap)) {
+    latest_sample_.reset();
+    RCLCPP_WARN_THROTTLE(
+      node_->get_logger(), *node_->get_clock(), 1000, "the gap of %s is not finite",
+      joint_name_.c_str());
+    return;
+  }
+  latest_sample_ = GapSample{gap, Clock::now()};
 }
 
 ClosingResult TrajectoryGripperBackend::close(
@@ -151,10 +167,12 @@ ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
 {
   auto result_future = client_->async_get_result(handle);
   const auto context = node_->get_node_base_interface()->get_context();
-  const auto deadline = Clock::now() + to_clock(closing_time + timeout_margin_);
-  // The fingers count as stopped once they stay within stall_distance_m_ of this gap.
-  std::optional<double> anchor_gap;
-  auto anchor_time = Clock::now();
+  const auto sent_time = Clock::now();
+  const auto deadline = sent_time + to_clock(closing_time + timeout_margin_);
+  // The fingers count as stopped once the gaps that arrived during stall_time_ after this one
+  // stay within stall_distance_m_ of it. Gaps from before the command or repeated reads of one
+  // old gap prove nothing.
+  std::optional<GapSample> anchor;
   while (result_future.wait_for(POLL_PERIOD) != std::future_status::ready) {
     if (!rclcpp::ok(context)) {
       throw std::runtime_error("ROS shut down during a grip; the fingers may still move");
@@ -162,27 +180,30 @@ ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
     if (cancellation.cancel_requested()) {
       return stop_closing(handle, result_future, ClosingStatus::Canceled, "fingers stopped");
     }
-    const std::optional<double> gap = gap_m();
-    if (!gap) {
+    const std::optional<GapSample> sample = fresh_sample();
+    if (!sample) {
       return stop_closing(
         handle, result_future, ClosingStatus::Failed, "lost the gap of " + joint_name_);
     }
+    const double gap = sample->gap_m;
     if (Clock::now() > deadline) {
       return stop_closing(
         handle, result_future, ClosingStatus::Failed,
-        "the fingers did not stop in time; stopped them at " + gap_text(*gap));
+        "the fingers did not stop in time; stopped them at " + gap_text(gap));
     }
-    if (!anchor_gap || std::abs(*gap - *anchor_gap) > stall_distance_m_) {
-      anchor_gap = gap;
-      anchor_time = Clock::now();
-    } else if (Clock::now() - anchor_time >= to_clock(stall_time_)) {
+    if (sample->received < sent_time) {
+      continue;
+    }
+    if (!anchor || std::abs(gap - anchor->gap_m) > stall_distance_m_) {
+      anchor = sample;
+    } else if (sample->received - anchor->received >= to_clock(stall_time_)) {
       // The goal stays active: the fingers keep pressing until the next gripper command.
-      if (*gap > empty_gap_m_) {
+      if (gap > empty_gap_m_) {
         return {
           ClosingStatus::Holding,
-          "holding at " + gap_text(*gap) + ", expected " + gap_text(object_width_m)};
+          "holding at " + gap_text(gap) + ", expected " + gap_text(object_width_m)};
       }
-      return {ClosingStatus::Empty, "closed to " + gap_text(*gap) + " without an object"};
+      return {ClosingStatus::Empty, "closed to " + gap_text(gap) + " without an object"};
     }
   }
   return {
