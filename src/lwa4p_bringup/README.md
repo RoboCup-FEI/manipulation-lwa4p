@@ -8,6 +8,7 @@ Launch files and robot configuration of the [manipulation skill server](../manip
 | `config/skill_server.yaml` | The MoveIt group, the TCP frame (`gripper_tcp`), the named poses and the OMPL collision-check step of the LWA 4P |
 
 The named poses `home`, `work1` and `work2` equal the SRDF states of `lwa4p_moveit_config` on 2026-11-22; they are ours and may change independently of Tomas's SRDF.
+`scan_pose` puts the wrist camera 0.4 m above the tube rack in the lab world, looking down at all 8 caps.
 
 ## Launch
 

@@ -21,7 +21,10 @@ skill_server:
     # (2026-11-22); they are ours and may change independently of Tomas's SRDF.
     named_poses:
       joint_names: [arm_1_joint, arm_2_joint, arm_3_joint, arm_4_joint, arm_5_joint, arm_6_joint]
-      names: [home, work1, work2]
+      names: [home, work1, work2, scan_pose]
       home: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       work1: [0.0, 0.0, 1.4735, 0.0, 0.0, 0.0]
       work2: [0.0, -0.3094, 1.414, 0.8955, 0.0, 0.0]
+      # The wrist camera 0.4 m above the tube rack, looking down at all 8 caps
+      # (checked in Isaac Sim's lab world, 2026-12-10).
+      scan_pose: [-0.058, -0.223, 0.721, 0.031, 2.176, -0.024]
