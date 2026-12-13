@@ -143,6 +143,27 @@ ros2 topic pub --once /arm_controller/joint_trajectory trajectory_msgs/msg/Joint
 
 If RViz or Isaac Sim crash at start from the VS Code terminal (a snap), start them from a normal terminal.
 
+## Perception accuracy
+
+[`tools/check_perception.py`](tools/check_perception.py) measures how close the grasps of the perception's `DetectGrasps` (`/perception/detect_grasps`) are to the rack tubes of the lab world.
+It moves the arm to `scan_pose` with `GoToPosition`, asks for each of the 8 tubes by its place in the image, transforms the TCP of the best candidate to `world` and prints its XY distance to the tube axis in the world SDF.
+Z is not compared: the TCP is the grasp pose, 15 mm behind the fingertips, not the top of the cap.
+
+Run it on a fresh start of the lab world, because the tubes are free bodies:
+
+```bash
+# terminal 1: the simulator, as in Run above
+# terminal 2: MoveIt and the skill server
+ros2 launch lwa4p_bringup skill_server.launch.py backend:=isaac
+# terminal 3: the perception server, as in the perception README
+# terminal 4: this workspace and the perception workspace (perception_interfaces)
+source install/setup.bash
+source <perception workspace>/install/setup.bash
+python3 isaac_sim/tools/check_perception.py   # --no-move: keep the arm where it is
+```
+
+Tested (2026-12-13, RTX 3050 Laptop): two runs found all 8 tubes, XY error mean 4.0 and 2.8 mm, max 10.0 and 7.7 mm; the large errors fell on different tubes from run to run.
+
 ## Not yet
 
 Grasp tests with tubes, Patrik Bakyta's meshes, a gravity feedforward for the drives, the measured finger shape.
