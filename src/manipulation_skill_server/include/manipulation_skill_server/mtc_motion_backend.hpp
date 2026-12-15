@@ -25,7 +25,8 @@ namespace manipulation_skill_server
 /// @brief Plans with the MoveIt Task Constructor (MTC) and executes through `move_group`.
 ///
 /// Every plan is one MTC task: the start state, then one motion of the arm group. The start
-/// state is the planning scene of `move_group`, fetched once per goal for all its candidates.
+/// state is the planning scene of `move_group`, fetched once per goal for all its candidates;
+/// if MoveIt cannot apply all of it, for example an object in an unknown frame, there is no plan.
 /// A joint-space (`PTP`) motion tries joint interpolation first (the shortest joint path) and
 /// the planning pipeline (OMPL by default) where interpolation fails. To a TCP pose, it plans
 /// to several inverse kinematics (IK) solutions and keeps the shortest motion, because the
@@ -92,9 +93,11 @@ private:
     const std::string & name, const planning_scene::PlanningScenePtr & scene,
     const geometry_msgs::msg::PoseStamped & target) const;
 
-  // Null after the deadline or a cancel request.
+  // Null after the deadline, a cancel request, or a scene MoveIt could not apply completely;
+  // `failure` then says which.
   planning_scene::PlanningScenePtr current_scene(
-    std::chrono::steady_clock::time_point deadline, const CancellationToken & cancellation) const;
+    std::chrono::steady_clock::time_point deadline, const CancellationToken & cancellation,
+    std::string & failure) const;
   geometry_msgs::msg::PoseStamped to_model_frame(
     const StampedPose & pose, std::chrono::steady_clock::time_point wait_until_time,
     const CancellationToken & cancellation) const;

@@ -14,9 +14,11 @@
 #include "manipulation_skill_server/mtc_motion_backend.hpp"
 #include "moveit/planning_scene/planning_scene.hpp"
 #include "moveit/robot_model_loader/robot_model_loader.hpp"
+#include "moveit_msgs/msg/collision_object.hpp"
 #include "moveit_msgs/msg/planning_scene.hpp"
 #include "moveit_msgs/srv/get_planning_scene.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "shape_msgs/msg/solid_primitive.hpp"
 
 namespace manipulation_skill_server::test
 {
@@ -283,6 +285,37 @@ TEST_F(MtcMotionBackendTest, CancelBeforePlanningReturnsAtOnceWithoutPlans)
 
   EXPECT_TRUE(result.plans.empty());
   EXPECT_LT(seconds_since(start), 0.5);
+}
+
+TEST_F(MtcMotionBackendTest, SceneMoveItCannotApplyCompletelyGetsNoPlan)
+{
+  // A box in a frame the scene does not know: MoveIt cannot add it, so the scene would miss
+  // this obstacle.
+  moveit_msgs::msg::CollisionObject obstacle;
+  obstacle.header.frame_id = "frame_the_scene_lacks";
+  obstacle.id = "box";
+  obstacle.operation = moveit_msgs::msg::CollisionObject::ADD;
+  shape_msgs::msg::SolidPrimitive box;
+  box.type = shape_msgs::msg::SolidPrimitive::BOX;
+  box.dimensions = {0.1, 0.1, 0.1};
+  obstacle.primitives.push_back(box);
+  obstacle.primitive_poses.emplace_back();
+  moveit_msgs::msg::PlanningScene scene = scene_at(BENT_WRIST);
+  scene.world.collision_objects.push_back(obstacle);
+  ASSERT_FALSE(planning_scene::PlanningScene(model_).setPlanningSceneMsg(scene));
+  start_move_group(scene);
+  std::vector<double> target = BENT_WRIST;
+  target[0] += 0.3;
+
+  const PlanResult to_joints = backend().plan_to_joints(joint_target(target), 5s, cancellation_);
+  const PlanResult to_candidates = backend().plan_to_candidates(
+    {candidate("reachable", tcp_pose_at(target))}, MotionProfile::Ptp, 5s, cancellation_);
+
+  EXPECT_TRUE(to_joints.plans.empty());
+  EXPECT_NE(to_joints.message.find("planning scene"), std::string::npos) << to_joints.message;
+  EXPECT_TRUE(to_candidates.plans.empty());
+  EXPECT_NE(to_candidates.message.find("planning scene"), std::string::npos)
+    << to_candidates.message;
 }
 
 // At work1 joint 5 is at 0, a wrist singularity: whether a straight line can start there

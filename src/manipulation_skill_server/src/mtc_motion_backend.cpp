@@ -206,9 +206,9 @@ PlanResult MtcMotionBackend::plan_to_candidates(
   const auto start = Clock::now();
   const auto deadline = start + std::chrono::duration_cast<Clock::duration>(budget);
   PlanResult result;
-  const planning_scene::PlanningScenePtr scene = current_scene(deadline, cancellation);
+  const planning_scene::PlanningScenePtr scene =
+    current_scene(deadline, cancellation, result.message);
   if (!scene) {
-    result.message = "move_group did not send its planning scene within the planning budget";
     return result;
   }
   std::vector<std::string> failures;
@@ -261,11 +261,11 @@ PlanResult MtcMotionBackend::plan_to_joints(
   const JointTarget & target, std::chrono::duration<double> budget,
   const CancellationToken & cancellation)
 {
-  const planning_scene::PlanningScenePtr scene =
-    current_scene(Clock::now() + std::chrono::duration_cast<Clock::duration>(budget), cancellation);
+  PlanResult result;
+  const planning_scene::PlanningScenePtr scene = current_scene(
+    Clock::now() + std::chrono::duration_cast<Clock::duration>(budget), cancellation,
+    result.message);
   if (!scene) {
-    PlanResult result;
-    result.message = "move_group did not send its planning scene within the planning budget";
     return result;
   }
   TaskPtr task = make_task("go_to_position: joint target", scene);
@@ -361,8 +361,9 @@ geometry_msgs::msg::PoseStamped MtcMotionBackend::to_model_frame(
 }
 
 planning_scene::PlanningScenePtr MtcMotionBackend::current_scene(
-  Clock::time_point deadline, const CancellationToken & cancellation) const
+  Clock::time_point deadline, const CancellationToken & cancellation, std::string & failure) const
 {
+  failure = "move_group did not send its planning scene within the planning budget";
   // Not MTC's CurrentState stage: it waits for move_group's answer without a time limit and
   // creates a node for every task.
   if (!wait_until([this]() {return scene_client_->service_is_ready();}, deadline, cancellation)) {
@@ -388,7 +389,14 @@ planning_scene::PlanningScenePtr MtcMotionBackend::current_scene(
     return nullptr;
   }
   auto scene = std::make_shared<planning_scene::PlanningScene>(robot_model_);
-  scene->setPlanningSceneMsg(response.get()->scene);
+  // MoveIt skips what it cannot apply, such as an object in an unknown frame, and logs it:
+  // planning in that scene could pass through the missing obstacle.
+  if (!scene->setPlanningSceneMsg(response.get()->scene)) {
+    failure =
+      "MoveIt could not apply the whole planning scene of move_group; its log names the part";
+    return nullptr;
+  }
+  failure.clear();
   return scene;
 }
 
