@@ -122,6 +122,21 @@ if(BUILD_TESTING)
   endforeach()
   ament_add_gtest(test_task_solution_executor test/test_task_solution_executor.cpp TIMEOUT 120)
   target_link_libraries(test_task_solution_executor ${PROJECT_NAME}_mtc)
+
+  # The MoveIt parameters of the LWA 4P, as skill_server.launch.py builds them. Written at
+  # every build, so the test always plans with the current robot model.
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(moveit_parameters_file ${CMAKE_CURRENT_BINARY_DIR}/test_moveit_parameters.yaml)
+  add_custom_target(test_moveit_parameters ALL
+    COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/write_moveit_parameters.py ${moveit_parameters_file}
+    BYPRODUCTS ${moveit_parameters_file}
+    COMMENT "Writing the MoveIt parameters of the LWA 4P for test_mtc_motion_backend")
+  ament_add_gtest(test_mtc_motion_backend test/test_mtc_motion_backend.cpp TIMEOUT 300)
+  target_link_libraries(test_mtc_motion_backend ${PROJECT_NAME}_mtc)
+  target_compile_definitions(test_mtc_motion_backend PRIVATE
+    MOVEIT_PARAMETERS_FILE="${moveit_parameters_file}")
+  add_dependencies(test_mtc_motion_backend test_moveit_parameters)
   ament_add_gtest(
     test_trajectory_gripper_backend test/test_trajectory_gripper_backend.cpp TIMEOUT 120)
   target_link_libraries(test_trajectory_gripper_backend ${PROJECT_NAME}_gripper)
