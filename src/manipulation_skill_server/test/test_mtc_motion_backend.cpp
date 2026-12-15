@@ -93,9 +93,10 @@ protected:
 
   static void TearDownTestSuite() {rclcpp::shutdown();}
 
-  MtcMotionBackendTest()
+  /// @param overrides Parameters on top of those of the skill server on mock hardware.
+  explicit MtcMotionBackendTest(const std::vector<rclcpp::Parameter> & overrides = {})
   : namespace_(unique_namespace()),
-    node_(std::make_shared<rclcpp::Node>("skill_server", namespace_, node_options()))
+    node_(std::make_shared<rclcpp::Node>("skill_server", namespace_, node_options(overrides)))
   {
     executor_.add_node(node_);
     spin_thread_ = std::thread([this]() {executor_.spin();});
@@ -117,18 +118,20 @@ protected:
            std::to_string(counter++);
   }
 
-  static rclcpp::NodeOptions node_options()
+  static rclcpp::NodeOptions node_options(const std::vector<rclcpp::Parameter> & overrides)
   {
     rclcpp::NodeOptions options;
     options.automatically_declare_parameters_from_overrides(true);
     options.arguments({"--ros-args", "--params-file", MOVEIT_PARAMETERS_FILE});
     // The values of lwa4p_bringup's skill_server.yaml; the test cannot depend on lwa4p_bringup,
     // which depends on this package.
-    options.parameter_overrides({
-          {"mtc.arm_group", ARM_GROUP},
-          {"mtc.tcp_frame", TCP_FRAME},
-          {"ompl.arm.longest_valid_segment_fraction", 0.0003},
-    });
+    std::vector<rclcpp::Parameter> parameters = {
+      {"mtc.arm_group", ARM_GROUP},
+      {"mtc.tcp_frame", TCP_FRAME},
+      {"ompl.arm.longest_valid_segment_fraction", 0.0003},
+    };
+    parameters.insert(parameters.end(), overrides.begin(), overrides.end());
+    options.parameter_overrides(parameters);
     return options;
   }
 
@@ -193,6 +196,26 @@ protected:
     return target;
   }
 
+  /// @return A 10 cm cube centred at `position` in `frame`, to add to a scene.
+  static moveit_msgs::msg::CollisionObject cube(
+    const std::string & frame, const Eigen::Vector3d & position)
+  {
+    moveit_msgs::msg::CollisionObject cube;
+    cube.header.frame_id = frame;
+    cube.id = "cube";
+    cube.operation = moveit_msgs::msg::CollisionObject::ADD;
+    shape_msgs::msg::SolidPrimitive box;
+    box.type = shape_msgs::msg::SolidPrimitive::BOX;
+    box.dimensions = {0.1, 0.1, 0.1};
+    cube.primitives.push_back(box);
+    geometry_msgs::msg::Pose pose;
+    pose.position.x = position.x();
+    pose.position.y = position.y();
+    pose.position.z = position.z();
+    cube.primitive_poses.push_back(pose);
+    return cube;
+  }
+
   static double seconds_since(Clock::time_point start)
   {
     return std::chrono::duration<double>(Clock::now() - start).count();
@@ -208,6 +231,17 @@ protected:
   std::unique_ptr<FakePlanningScene> move_group_;
   // Last: destroyed first, while the node still spins.
   std::unique_ptr<MtcMotionBackend> backend_;
+};
+
+/// The planning pipeline with RRTstar, which searches until its time runs out even when it
+/// cannot reach the target, so planning takes exactly the time the backend gives it.
+class MtcMotionBackendRrtStarTest : public MtcMotionBackendTest
+{
+protected:
+  MtcMotionBackendRrtStarTest()
+  : MtcMotionBackendTest({rclcpp::Parameter("ompl.arm.default_planner_config", "RRTstar")})
+  {
+  }
 };
 
 TEST_F(MtcMotionBackendTest, PlansToJointPositions)
@@ -289,19 +323,10 @@ TEST_F(MtcMotionBackendTest, CancelBeforePlanningReturnsAtOnceWithoutPlans)
 
 TEST_F(MtcMotionBackendTest, SceneMoveItCannotApplyCompletelyGetsNoPlan)
 {
-  // A box in a frame the scene does not know: MoveIt cannot add it, so the scene would miss
+  // A cube in a frame the scene does not know: MoveIt cannot add it, so the scene would miss
   // this obstacle.
-  moveit_msgs::msg::CollisionObject obstacle;
-  obstacle.header.frame_id = "frame_the_scene_lacks";
-  obstacle.id = "box";
-  obstacle.operation = moveit_msgs::msg::CollisionObject::ADD;
-  shape_msgs::msg::SolidPrimitive box;
-  box.type = shape_msgs::msg::SolidPrimitive::BOX;
-  box.dimensions = {0.1, 0.1, 0.1};
-  obstacle.primitives.push_back(box);
-  obstacle.primitive_poses.emplace_back();
   moveit_msgs::msg::PlanningScene scene = scene_at(BENT_WRIST);
-  scene.world.collision_objects.push_back(obstacle);
+  scene.world.collision_objects.push_back(cube("frame_the_scene_lacks", Eigen::Vector3d::Zero()));
   ASSERT_FALSE(planning_scene::PlanningScene(model_).setPlanningSceneMsg(scene));
   start_move_group(scene);
   std::vector<double> target = BENT_WRIST;
@@ -316,6 +341,26 @@ TEST_F(MtcMotionBackendTest, SceneMoveItCannotApplyCompletelyGetsNoPlan)
   EXPECT_TRUE(to_candidates.plans.empty());
   EXPECT_NE(to_candidates.message.find("planning scene"), std::string::npos)
     << to_candidates.message;
+}
+
+TEST_F(MtcMotionBackendRrtStarTest, JointTargetPlansOnlyInTheBudgetLeftAfterASlowScene)
+{
+  // The target puts the gripper into a cube: joint interpolation fails at once, and RRTstar
+  // searches for all the time it gets.
+  std::vector<double> target = BENT_WRIST;
+  target[0] += 0.6;
+  moveit_msgs::msg::PlanningScene scene = scene_at(BENT_WRIST);
+  scene.world.collision_objects.push_back(
+    cube(model_->getModelFrame(), tcp_pose_at(target).translation()));
+  start_move_group(scene, 600ms);
+
+  const Clock::time_point start = Clock::now();
+  const PlanResult result = backend().plan_to_joints(joint_target(target), 1s, cancellation_);
+  const double elapsed = seconds_since(start);
+
+  EXPECT_TRUE(result.plans.empty());
+  // A planner that got the whole budget after the scene would end after 1.6 s.
+  EXPECT_LT(elapsed, 1.4);
 }
 
 // At work1 joint 5 is at 0, a wrist singularity: whether a straight line can start there

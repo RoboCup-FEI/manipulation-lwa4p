@@ -261,11 +261,17 @@ PlanResult MtcMotionBackend::plan_to_joints(
   const JointTarget & target, std::chrono::duration<double> budget,
   const CancellationToken & cancellation)
 {
+  const auto deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(budget);
   PlanResult result;
-  const planning_scene::PlanningScenePtr scene = current_scene(
-    Clock::now() + std::chrono::duration_cast<Clock::duration>(budget), cancellation,
-    result.message);
+  const planning_scene::PlanningScenePtr scene =
+    current_scene(deadline, cancellation, result.message);
   if (!scene) {
+    return result;
+  }
+  // The wait for the scene took part of the budget: planning gets only the rest.
+  const std::chrono::duration<double> time_left = deadline - Clock::now();
+  if (time_left.count() <= 0.0) {
+    result.message = "the planning budget ran out while waiting for the planning scene";
     return result;
   }
   TaskPtr task = make_task("go_to_position: joint target", scene);
@@ -275,12 +281,12 @@ PlanResult MtcMotionBackend::plan_to_joints(
     auto move = std::make_unique<mtc::stages::MoveTo>(planner_name, planner);
     move->setGroup(arm_group_);
     move->setGoal(target);
-    move->setTimeout(budget.count());
+    move->setTimeout(time_left.count());
     move->setCostTerm(std::make_shared<mtc::cost::PathLength>());
     motion->add(std::move(move));
   }
   task->add(std::move(motion));
-  return plan(std::move(task), "", budget, cancellation);
+  return plan(std::move(task), "", time_left, cancellation);
 }
 
 MtcMotionBackend::TaskPtr MtcMotionBackend::make_task(
