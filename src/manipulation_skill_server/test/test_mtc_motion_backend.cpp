@@ -1,0 +1,315 @@
+#include <gtest/gtest.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "Eigen/Geometry"
+#include "manipulation_skill_server/mtc_motion_backend.hpp"
+#include "moveit/planning_scene/planning_scene.hpp"
+#include "moveit/robot_model_loader/robot_model_loader.hpp"
+#include "moveit_msgs/msg/planning_scene.hpp"
+#include "moveit_msgs/srv/get_planning_scene.hpp"
+#include "rclcpp/rclcpp.hpp"
+
+namespace manipulation_skill_server::test
+{
+namespace
+{
+
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
+using GetPlanningScene = moveit_msgs::srv::GetPlanningScene;
+
+constexpr char ARM_GROUP[] = "arm";
+constexpr char TCP_FRAME[] = "gripper_tcp";
+// The LWA 4P poses of lwa4p_bringup's skill_server.yaml.
+const std::vector<double> WORK1 = {0.0, 0.0, 1.4735, 0.0, 0.0, 0.0};
+const std::vector<double> WORK2 = {0.0, -0.3094, 1.414, 0.8955, 0.0, 0.0};
+// work2 with the wrist bent: away from the singularity of joint 5 at 0.
+const std::vector<double> BENT_WRIST = {0.0, -0.3094, 1.414, 0.8955, 0.6, 0.0};
+
+class Cancellation : public CancellationToken
+{
+public:
+  bool cancel_requested() const override {return requested.load();}
+
+  std::atomic<bool> requested{false};
+};
+
+/// A get_planning_scene service in move_group's place, on its own node and thread, so that a
+/// slow answer does not block the backend's node.
+class FakePlanningScene
+{
+public:
+  FakePlanningScene(
+    const std::string & ros_namespace, moveit_msgs::msg::PlanningScene scene,
+    std::chrono::milliseconds delay)
+  : node_(std::make_shared<rclcpp::Node>("fake_move_group", ros_namespace)),
+    scene_(std::move(scene)),
+    delay_(delay)
+  {
+    service_ = node_->create_service<GetPlanningScene>(
+      "get_planning_scene", [this](
+        const std::shared_ptr<GetPlanningScene::Request>,
+        std::shared_ptr<GetPlanningScene::Response> response) {
+        std::this_thread::sleep_for(delay_);
+        response->scene = scene_;
+      });
+    executor_.add_node(node_);
+    spin_thread_ = std::thread([this]() {executor_.spin();});
+  }
+
+  ~FakePlanningScene()
+  {
+    executor_.cancel();
+    spin_thread_.join();
+  }
+
+private:
+  rclcpp::Node::SharedPtr node_;
+  moveit_msgs::msg::PlanningScene scene_;
+  std::chrono::milliseconds delay_;
+  rclcpp::Service<GetPlanningScene>::SharedPtr service_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  std::thread spin_thread_;
+};
+
+/// The backend plans with the LWA 4P model and the MoveIt parameters the skill server gets
+/// on mock hardware. Its node spins in its own thread, as in the skill server; the test thread
+/// plays the worker.
+class MtcMotionBackendTest : public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() {rclcpp::init(0, nullptr);}
+
+  static void TearDownTestSuite() {rclcpp::shutdown();}
+
+  MtcMotionBackendTest()
+  : namespace_(unique_namespace()),
+    node_(std::make_shared<rclcpp::Node>("skill_server", namespace_, node_options()))
+  {
+    executor_.add_node(node_);
+    spin_thread_ = std::thread([this]() {executor_.spin();});
+    model_loader_ = std::make_unique<robot_model_loader::RobotModelLoader>(node_);
+    model_ = model_loader_->getModel();
+  }
+
+  ~MtcMotionBackendTest() override
+  {
+    executor_.cancel();
+    spin_thread_.join();
+  }
+
+  /// A namespace of this test only: a real move_group may run on the same ROS domain.
+  static std::string unique_namespace()
+  {
+    static int counter = 0;
+    return "/mtc_motion_backend_test_" + std::to_string(::getpid()) + "_" +
+           std::to_string(counter++);
+  }
+
+  static rclcpp::NodeOptions node_options()
+  {
+    rclcpp::NodeOptions options;
+    options.automatically_declare_parameters_from_overrides(true);
+    options.arguments({"--ros-args", "--params-file", MOVEIT_PARAMETERS_FILE});
+    // The values of lwa4p_bringup's skill_server.yaml; the test cannot depend on lwa4p_bringup,
+    // which depends on this package.
+    options.parameter_overrides({
+          {"mtc.arm_group", ARM_GROUP},
+          {"mtc.tcp_frame", TCP_FRAME},
+          {"ompl.arm.longest_valid_segment_fraction", 0.0003},
+    });
+    return options;
+  }
+
+  /// @return A complete planning scene, as move_group sends it, with the arm at `positions`.
+  moveit_msgs::msg::PlanningScene scene_at(const std::vector<double> & positions) const
+  {
+    planning_scene::PlanningScene scene(model_);
+    moveit::core::RobotState & state = scene.getCurrentStateNonConst();
+    state.setToDefaultValues();
+    state.setJointGroupPositions(ARM_GROUP, positions);
+    state.update();
+    moveit_msgs::msg::PlanningScene message;
+    scene.getPlanningSceneMsg(message);
+    return message;
+  }
+
+  void start_move_group(
+    const moveit_msgs::msg::PlanningScene & scene, std::chrono::milliseconds delay = 0ms)
+  {
+    move_group_ = std::make_unique<FakePlanningScene>(namespace_, scene, delay);
+  }
+
+  MtcMotionBackend & backend()
+  {
+    if (!backend_) {
+      backend_ = std::make_unique<MtcMotionBackend>(node_);
+    }
+    return *backend_;
+  }
+
+  /// @return The TCP pose of the arm at `positions`, in the model frame.
+  Eigen::Isometry3d tcp_pose_at(const std::vector<double> & positions) const
+  {
+    moveit::core::RobotState state(model_);
+    state.setToDefaultValues();
+    state.setJointGroupPositions(ARM_GROUP, positions);
+    state.update();
+    return state.getGlobalLinkTransform(TCP_FRAME);
+  }
+
+  TcpCandidate candidate(
+    const std::string & id, const Eigen::Isometry3d & pose, const std::string & frame = "") const
+  {
+    const Eigen::Quaterniond rotation(pose.rotation());
+    TcpCandidate candidate;
+    candidate.id = id;
+    candidate.tcp_pose.frame_id = frame.empty() ? model_->getModelFrame() : frame;
+    candidate.tcp_pose.pose.position_m = {
+      pose.translation().x(), pose.translation().y(), pose.translation().z()};
+    candidate.tcp_pose.pose.orientation = {rotation.x(), rotation.y(), rotation.z(), rotation.w()};
+    return candidate;
+  }
+
+  JointTarget joint_target(const std::vector<double> & positions) const
+  {
+    const std::vector<std::string> & names =
+      model_->getJointModelGroup(ARM_GROUP)->getActiveJointModelNames();
+    JointTarget target;
+    for (std::size_t index = 0; index < names.size(); ++index) {
+      target[names[index]] = positions[index];
+    }
+    return target;
+  }
+
+  static double seconds_since(Clock::time_point start)
+  {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+  }
+
+  std::string namespace_;
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  std::thread spin_thread_;
+  std::unique_ptr<robot_model_loader::RobotModelLoader> model_loader_;
+  moveit::core::RobotModelConstPtr model_;
+  Cancellation cancellation_;
+  std::unique_ptr<FakePlanningScene> move_group_;
+  // Last: destroyed first, while the node still spins.
+  std::unique_ptr<MtcMotionBackend> backend_;
+};
+
+TEST_F(MtcMotionBackendTest, PlansToJointPositions)
+{
+  start_move_group(scene_at(WORK2));
+
+  const PlanResult result = backend().plan_to_joints(joint_target(WORK1), 5s, cancellation_);
+
+  ASSERT_EQ(result.plans.size(), 1u) << result.message;
+  EXPECT_EQ(result.plans.front()->candidate_id(), "");
+  EXPECT_TRUE(std::isfinite(result.plans.front()->motion_cost()));
+  EXPECT_GT(result.plans.front()->motion_cost(), 0.0);
+}
+
+TEST_F(MtcMotionBackendTest, PlansPtpToAReachableCandidate)
+{
+  start_move_group(scene_at(BENT_WRIST));
+  std::vector<double> target = BENT_WRIST;
+  target[0] += 0.3;
+
+  const PlanResult result = backend().plan_to_candidates(
+    {candidate("reachable", tcp_pose_at(target))}, MotionProfile::Ptp, 5s, cancellation_);
+
+  ASSERT_EQ(result.plans.size(), 1u) << result.message;
+  EXPECT_EQ(result.plans.front()->candidate_id(), "reachable");
+  EXPECT_TRUE(std::isfinite(result.plans.front()->motion_cost()));
+}
+
+TEST_F(MtcMotionBackendTest, UnreachableCandidateGetsNoPlanAndIsNamed)
+{
+  start_move_group(scene_at(BENT_WRIST));
+  Eigen::Isometry3d far_away = tcp_pose_at(BENT_WRIST);
+  far_away.translation().x() += 5.0;
+
+  const PlanResult result = backend().plan_to_candidates(
+    {candidate("far_away", far_away)}, MotionProfile::Ptp, 2s, cancellation_);
+
+  EXPECT_TRUE(result.plans.empty());
+  EXPECT_NE(result.message.find("far_away"), std::string::npos) << result.message;
+}
+
+TEST_F(MtcMotionBackendTest, CandidateInAnUnknownFrameGetsNoPlanAndTheOthersDo)
+{
+  start_move_group(scene_at(BENT_WRIST));
+  std::vector<double> target = BENT_WRIST;
+  target[0] += 0.3;
+
+  const PlanResult result = backend().plan_to_candidates(
+    {candidate("lost", tcp_pose_at(target), "frame_nobody_publishes"),
+      candidate("reachable", tcp_pose_at(target))},
+    MotionProfile::Ptp, 5s, cancellation_);
+
+  ASSERT_EQ(result.plans.size(), 1u) << result.message;
+  EXPECT_EQ(result.plans.front()->candidate_id(), "reachable");
+  EXPECT_NE(result.message.find("lost"), std::string::npos) << result.message;
+}
+
+TEST_F(MtcMotionBackendTest, MissingMoveGroupFailsWithinTheBudget)
+{
+  const Clock::time_point start = Clock::now();
+  const PlanResult result = backend().plan_to_joints(joint_target(WORK1), 300ms, cancellation_);
+
+  EXPECT_TRUE(result.plans.empty());
+  EXPECT_NE(result.message.find("planning scene"), std::string::npos) << result.message;
+  EXPECT_LT(seconds_since(start), 1.0);
+}
+
+TEST_F(MtcMotionBackendTest, CancelBeforePlanningReturnsAtOnceWithoutPlans)
+{
+  start_move_group(scene_at(WORK2));
+  cancellation_.requested = true;
+
+  const Clock::time_point start = Clock::now();
+  const PlanResult result = backend().plan_to_joints(joint_target(WORK1), 5s, cancellation_);
+
+  EXPECT_TRUE(result.plans.empty());
+  EXPECT_LT(seconds_since(start), 0.5);
+}
+
+// At work1 joint 5 is at 0, a wrist singularity: whether a straight line can start there
+// depends on its direction (mock hardware, 2026-12-13).
+TEST_F(MtcMotionBackendTest, LinFromTheWristSingularityAlongTheToolZ)
+{
+  start_move_group(scene_at(WORK1));
+  const Eigen::Isometry3d target = tcp_pose_at(WORK1) * Eigen::Translation3d(0.0, 0.0, 0.01);
+
+  const PlanResult result = backend().plan_to_candidates(
+    {candidate("tool_z", target)}, MotionProfile::Lin, 5s, cancellation_);
+
+  ASSERT_EQ(result.plans.size(), 1u) << result.message;
+  EXPECT_EQ(result.plans.front()->candidate_id(), "tool_z");
+}
+
+TEST_F(MtcMotionBackendTest, LinFromTheWristSingularityAlongTheToolXFails)
+{
+  start_move_group(scene_at(WORK1));
+  const Eigen::Isometry3d target = tcp_pose_at(WORK1) * Eigen::Translation3d(0.01, 0.0, 0.0);
+
+  const PlanResult result = backend().plan_to_candidates(
+    {candidate("tool_x", target)}, MotionProfile::Lin, 5s, cancellation_);
+
+  EXPECT_TRUE(result.plans.empty());
+  EXPECT_NE(result.message.find("min_fraction"), std::string::npos) << result.message;
+}
+
+}  // namespace
+}  // namespace manipulation_skill_server::test

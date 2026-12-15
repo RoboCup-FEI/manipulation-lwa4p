@@ -137,18 +137,21 @@ Never reformat Tomas's files.
 ## 5. Build and run
 
 ```bash
-docker build -f docker/Dockerfile.jazzy -t lwa4p:jazzy .   # Tomas's image: packages only, no COPY
-docker/run_jazzy.sh                                        # mounts src/ read-only, builds, opens a shell
+docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .   # team image: packages only, no COPY
+docker/run_jazzy.sh                                                # mounts src/ read-only, builds, opens a shell
 ```
 
 - On a native Jazzy machine: `colcon build --symlink-install` in the repository root.
 - Use `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` everywhere.
-- If our packages need more system packages, add a Dockerfile in our own directory that starts `FROM lwa4p:jazzy`.
+- The team image is `docker/Dockerfile.jazzy_correct`: a copy of Tomas's `docker/Dockerfile.jazzy`, plus `rosdep install` over every `package.xml` in `src/`, as in CI.
+  It uses Tomas's tag `lwa4p:jazzy`, so `docker/run_jazzy.sh` and `docker/run_jazzy_hybrid.sh` both run it.
+  Declare new system dependencies in `package.xml`, not in the Dockerfile, and rebuild the image.
+  When Tomas changes `Dockerfile.jazzy`, carry the change over to our copy by hand.
   Do not change Tomas's Dockerfiles.
 - Mock hardware, no physics: `ros2 launch lwa4p_moveit_config demo.launch.py`.
 - Gazebo Harmonic (Tomas's): `ros2 launch lwa4p_gazebo gazebo.launch.py`.
 - Isaac Sim 6.2: `ISAACSIM_PATH=<Isaac Sim directory> isaac_sim/run.sh`, then `ros2 launch manipulation_isaac_sim isaac_moveit.launch.py` ([isaac_sim/README.md](isaac_sim/README.md)).
-  Without ROS on the host, run the ROS side in Tomas's image with `docker/run_jazzy_hybrid.sh`, started before `run.sh`.
+  Without ROS on the host, run the ROS side in the team image with `docker/run_jazzy_hybrid.sh`, started before `run.sh`.
 
 ## 6. Backends and the shared interface
 

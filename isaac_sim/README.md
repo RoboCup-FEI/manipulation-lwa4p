@@ -96,7 +96,13 @@ ISAAC_INERTIALS=urdf docker/run_jazzy_hybrid.sh                                 
   The ROS 2 bridge and `isaacsim.ros2.control` ship with it, including their Jazzy libraries.
 - The ROS side, one of:
   - ROS 2 Jazzy with MoveIt on the host, and this workspace built: `colcon build` in the repository root;
-  - Docker with Tomas's image, `docker build -f docker/Dockerfile.jazzy -t lwa4p:jazzy .`
+  - Docker with the team image ([docker/Dockerfile.jazzy_correct](../docker/Dockerfile.jazzy_correct)): Tomas's packages plus the dependencies of our packages.
+    Build it from the repository root; rebuild it when a `package.xml` gains a dependency:
+
+    ```bash
+    docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .
+    ```
+
 - An NVIDIA GPU; development runs on an RTX 3070 Laptop (8 GB VRAM).
 
 ## Run

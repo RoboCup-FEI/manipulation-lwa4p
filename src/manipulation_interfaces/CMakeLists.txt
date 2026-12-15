@@ -9,6 +9,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Outcome.msg"
   "msg/TcpCandidate.msg"
   "action/GoToPosition.action"
+  "action/Grip.action"
+  "action/Release.action"
   DEPENDENCIES geometry_msgs
 )
 

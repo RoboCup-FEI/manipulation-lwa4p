@@ -10,7 +10,9 @@
 
 #include "manipulation_skill_server/conversions.hpp"
 #include "manipulation_skill_server/goal_context.hpp"
+#include "manipulation_skill_server/grip_task.hpp"
 #include "manipulation_skill_server/parameters.hpp"
+#include "manipulation_skill_server/release_task.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp_action/create_server.hpp"
 
@@ -22,6 +24,36 @@ namespace
 
 // MoveIt's default allowed planning time; here it is shared by all candidates of one goal.
 constexpr double DEFAULT_PLANNING_BUDGET_S = 5.0;
+// The goal tolerance of gripper_joint in the controllers of the LWA 4P's WSG 50.
+constexpr double DEFAULT_GAP_TOLERANCE_M = 0.002;
+
+/// Every goal is accepted, so it ends with an Outcome; while busy, the runner ends it with BUSY.
+template<typename ActionT, typename OnAcceptedT>
+typename rclcpp_action::Server<ActionT>::SharedPtr create_accepting_server(
+  const rclcpp::Node::SharedPtr & node, const std::string & name, OnAcceptedT on_accepted)
+{
+  using GoalHandle = rclcpp_action::ServerGoalHandle<ActionT>;
+  return rclcpp_action::create_server<ActionT>(
+    node, name,
+    [](const rclcpp_action::GoalUUID &, std::shared_ptr<const typename ActionT::Goal>) {
+      return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+    },
+    [](std::shared_ptr<GoalHandle>) {return rclcpp_action::CancelResponse::ACCEPT;}, on_accepted);
+}
+
+GripperSettings load_gripper_settings(rclcpp::Node & node)
+{
+  const auto force_range = required_parameter<std::vector<double>>(node, "gripper.force_range_n");
+  if (force_range.size() != 2) {
+    throw std::invalid_argument("gripper.force_range_n must hold [minimum, maximum]");
+  }
+  return GripperSettings(
+    required_parameter<double>(node, "gripper.max_gap_m"),
+    required_parameter<double>(node, "gripper.open_gap_m"),
+    ForceRange{force_range[0], force_range[1]},
+    required_parameter<double>(node, "gripper.default_force_n"),
+    parameter<double>(node, "gripper.gap_tolerance_m", DEFAULT_GAP_TOLERANCE_M));
+}
 
 GoToPositionSettings load_go_to_position_settings(rclcpp::Node & node)
 {
@@ -66,29 +98,37 @@ NamedPoseTable load_named_poses(rclcpp::Node & node)
 
 }  // namespace
 
-SkillServer::SkillServer(rclcpp::Node::SharedPtr node, std::unique_ptr<MotionBackend> motion)
+SkillServer::SkillServer(
+  rclcpp::Node::SharedPtr node, std::unique_ptr<MotionBackend> motion,
+  std::unique_ptr<GripperBackend> gripper)
 : node_(std::move(node)),
   motion_(std::move(motion)),
+  gripper_(std::move(gripper)),
   go_to_position_settings_(load_go_to_position_settings(*node_)),
+  gripper_settings_(load_gripper_settings(*node_)),
   named_poses_(load_named_poses(*node_))
 {
-  if (!motion_) {
-    throw std::invalid_argument("the skill server needs a motion backend");
+  if (!motion_ || !gripper_) {
+    throw std::invalid_argument("the skill server needs a motion and a gripper backend");
   }
 
-  using GoalHandle = rclcpp_action::ServerGoalHandle<GoToPosition>;
-  go_to_position_server_ = rclcpp_action::create_server<GoToPosition>(
+  go_to_position_server_ = create_accepting_server<GoToPosition>(
     node_, "go_to_position",
-    [](const rclcpp_action::GoalUUID &, std::shared_ptr<const GoToPosition::Goal>) {
-      // Every goal is accepted, so it ends with an Outcome; while busy, the runner ends it
-      // with BUSY.
-      return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
-    },
-    [](std::shared_ptr<GoalHandle>) {return rclcpp_action::CancelResponse::ACCEPT;},
-    [this](std::shared_ptr<GoalHandle> goal_handle) {on_go_to_position_accepted(goal_handle);});
+    [this](std::shared_ptr<rclcpp_action::ServerGoalHandle<GoToPosition>> goal_handle) {
+      on_go_to_position_accepted(goal_handle);
+    });
+  grip_server_ = create_accepting_server<Grip>(
+    node_, "grip", [this](std::shared_ptr<rclcpp_action::ServerGoalHandle<Grip>> goal_handle) {
+      on_grip_accepted(goal_handle);
+    });
+  release_server_ = create_accepting_server<Release>(
+    node_, "release",
+    [this](std::shared_ptr<rclcpp_action::ServerGoalHandle<Release>> goal_handle) {
+      on_release_accepted(goal_handle);
+    });
 
   RCLCPP_INFO(
-    node_->get_logger(), "go_to_position ready, planning budget %.2f s",
+    node_->get_logger(), "go_to_position, grip and release ready, planning budget %.2f s",
     go_to_position_settings_.planning_budget().count());
 }
 
@@ -112,6 +152,34 @@ void SkillServer::on_go_to_position_accepted(
     goal_handle, stopping_, node_->get_logger());
   runner_.submit(std::make_unique<GoToPositionTask>(
     std::move(context), to_request(*goal), *motion_, named_poses_, go_to_position_settings_));
+}
+
+void SkillServer::on_grip_accepted(
+  const std::shared_ptr<rclcpp_action::ServerGoalHandle<Grip>> & goal_handle)
+{
+  const auto goal = goal_handle->get_goal();
+  RCLCPP_INFO(
+    node_->get_logger(), "goal %s: grip, width %.4f m, force %.1f N",
+    rclcpp_action::to_string(goal_handle->get_goal_id()).c_str(), goal->width_m, goal->max_force_n);
+
+  auto context =
+    std::make_unique<GoalContext<Grip, GripResult>>(goal_handle, stopping_, node_->get_logger());
+  runner_.submit(std::make_unique<GripTask>(
+    std::move(context), to_request(*goal), *gripper_, gripper_settings_));
+}
+
+void SkillServer::on_release_accepted(
+  const std::shared_ptr<rclcpp_action::ServerGoalHandle<Release>> & goal_handle)
+{
+  const auto goal = goal_handle->get_goal();
+  RCLCPP_INFO(
+    node_->get_logger(), "goal %s: release, width %.4f m",
+    rclcpp_action::to_string(goal_handle->get_goal_id()).c_str(), goal->width_m);
+
+  auto context = std::make_unique<GoalContext<Release, ReleaseResult>>(
+    goal_handle, stopping_, node_->get_logger());
+  runner_.submit(std::make_unique<ReleaseTask>(
+    std::move(context), to_request(*goal), *gripper_, gripper_settings_));
 }
 
 }  // namespace manipulation_skill_server
