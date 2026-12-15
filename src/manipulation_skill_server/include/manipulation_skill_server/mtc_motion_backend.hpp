@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,12 +16,24 @@
 #include "moveit/task_constructor/solvers/planner_interface.h"
 #include "moveit/task_constructor/task.h"
 #include "moveit_msgs/srv/get_planning_scene.hpp"
+#include "moveit_task_constructor_msgs/msg/solution.hpp"
 #include "rclcpp/node.hpp"
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
 
 namespace manipulation_skill_server
 {
+
+/// @brief Finds why the trajectory of an MTC solution must not be executed.
+///
+/// Checks every motion segment, a sub-trajectory with joints: it has a point, its positions
+/// are finite and match its joints, and its time neither runs backwards nor stands still while
+/// a joint moves, as in a trajectory whose time parameterization failed. A segment of one point
+/// is a motion to where the arm already is. A solution without a motion segment fails.
+/// @param solution The solution as `move_group` would execute it.
+/// @return Why the solution must not be executed; nothing if it may be.
+std::optional<std::string> find_trajectory_error(
+  const moveit_task_constructor_msgs::msg::Solution & solution);
 
 /// @brief Plans with the MoveIt Task Constructor (MTC) and executes through `move_group`.
 ///
@@ -32,7 +45,8 @@ namespace manipulation_skill_server
 /// to several inverse kinematics (IK) solutions and keeps the shortest motion, because the
 /// first IK solution can be a far elbow or wrist flip. A `LIN` motion moves the TCP along a
 /// straight line (`CartesianPath`), the whole line or nothing.
-/// The motion cost is the joint-space path length.
+/// The motion cost is the joint-space path length. Of the plans to one target, the cheapest
+/// whose trajectory passes `find_trajectory_error` is kept.
 /// A cancel request is checked while waiting for the planning scene and the transforms, between
 /// candidates and between MTC planning steps; it does not interrupt a planner call that already
 /// runs. Such a call ends by its own limit: the IK search after at most 0.5 s, the planning

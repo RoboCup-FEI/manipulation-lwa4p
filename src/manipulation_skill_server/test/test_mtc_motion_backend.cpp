@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -17,8 +18,11 @@
 #include "moveit_msgs/msg/collision_object.hpp"
 #include "moveit_msgs/msg/planning_scene.hpp"
 #include "moveit_msgs/srv/get_planning_scene.hpp"
+#include "moveit_task_constructor_msgs/msg/solution.hpp"
+#include "moveit_task_constructor_msgs/msg/sub_trajectory.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "shape_msgs/msg/solid_primitive.hpp"
+#include "trajectory_msgs/msg/joint_trajectory_point.hpp"
 
 namespace manipulation_skill_server::test
 {
@@ -28,6 +32,8 @@ namespace
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using GetPlanningScene = moveit_msgs::srv::GetPlanningScene;
+using Solution = moveit_task_constructor_msgs::msg::Solution;
+using SubTrajectory = moveit_task_constructor_msgs::msg::SubTrajectory;
 
 constexpr char ARM_GROUP[] = "arm";
 constexpr char TCP_FRAME[] = "gripper_tcp";
@@ -36,6 +42,80 @@ const std::vector<double> WORK1 = {0.0, 0.0, 1.4735, 0.0, 0.0, 0.0};
 const std::vector<double> WORK2 = {0.0, -0.3094, 1.414, 0.8955, 0.0, 0.0};
 // work2 with the wrist bent: away from the singularity of joint 5 at 0.
 const std::vector<double> BENT_WRIST = {0.0, -0.3094, 1.414, 0.8955, 0.6, 0.0};
+
+/// A sub-trajectory of two joints that move together, with (time in s, position) points.
+SubTrajectory segment(const std::vector<std::pair<double, double>> & points)
+{
+  SubTrajectory segment;
+  trajectory_msgs::msg::JointTrajectory & trajectory = segment.trajectory.joint_trajectory;
+  trajectory.joint_names = {"joint_a", "joint_b"};
+  for (const auto & [time, position] : points) {
+    trajectory_msgs::msg::JointTrajectoryPoint point;
+    point.positions = {position, position};
+    point.time_from_start = rclcpp::Duration::from_seconds(time);
+    trajectory.points.push_back(point);
+  }
+  return segment;
+}
+
+/// A solution as MTC builds it: the start state, a segment without joints, then `motions`.
+Solution solution_of(const std::vector<SubTrajectory> & motions)
+{
+  Solution solution;
+  solution.sub_trajectory.emplace_back();
+  solution.sub_trajectory.insert(solution.sub_trajectory.end(), motions.begin(), motions.end());
+  return solution;
+}
+
+TEST(FindTrajectoryError, AcceptsATimedMotion)
+{
+  EXPECT_FALSE(find_trajectory_error(solution_of({segment({{0.0, 0.0}, {0.5, 0.1}, {1.0, 0.2}})})));
+}
+
+// What all three planners return when the arm is already at the target.
+TEST(FindTrajectoryError, AcceptsOnePointAtTheTarget)
+{
+  EXPECT_FALSE(find_trajectory_error(solution_of({segment({{0.0, 0.3}})})));
+}
+
+TEST(FindTrajectoryError, AcceptsTimeThatStandsWhileNothingMoves)
+{
+  EXPECT_FALSE(find_trajectory_error(solution_of({segment({{0.0, 0.3}, {0.0, 0.3}})})));
+}
+
+TEST(FindTrajectoryError, RejectsASolutionWithoutMotion)
+{
+  EXPECT_TRUE(find_trajectory_error(solution_of({})));
+}
+
+TEST(FindTrajectoryError, RejectsAMotionWithoutPoints)
+{
+  EXPECT_TRUE(find_trajectory_error(solution_of({segment({})})));
+}
+
+// A trajectory whose time parameterization failed: every point at time 0.
+TEST(FindTrajectoryError, RejectsTimeThatStandsWhileTheJointsMove)
+{
+  EXPECT_TRUE(find_trajectory_error(solution_of({segment({{0.0, 0.0}, {0.0, 0.1}})})));
+}
+
+TEST(FindTrajectoryError, RejectsTimeThatRunsBack)
+{
+  EXPECT_TRUE(find_trajectory_error(solution_of({segment({{0.0, 0.0}, {0.5, 0.1}, {0.4, 0.2}})})));
+}
+
+TEST(FindTrajectoryError, RejectsPositionsThatAreNotFinite)
+{
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_TRUE(find_trajectory_error(solution_of({segment({{0.0, 0.0}, {0.5, nan}})})));
+}
+
+TEST(FindTrajectoryError, RejectsPositionsThatDoNotMatchTheJoints)
+{
+  Solution solution = solution_of({segment({{0.0, 0.0}, {0.5, 0.1}})});
+  solution.sub_trajectory.back().trajectory.joint_trajectory.points.back().positions.pop_back();
+  EXPECT_TRUE(find_trajectory_error(solution));
+}
 
 class Cancellation : public CancellationToken
 {
@@ -341,6 +421,23 @@ TEST_F(MtcMotionBackendTest, SceneMoveItCannotApplyCompletelyGetsNoPlan)
   EXPECT_TRUE(to_candidates.plans.empty());
   EXPECT_NE(to_candidates.message.find("planning scene"), std::string::npos)
     << to_candidates.message;
+}
+
+TEST_F(MtcMotionBackendTest, PlansWhenTheArmIsAlreadyAtTheTarget)
+{
+  start_move_group(scene_at(BENT_WRIST));
+  const Eigen::Isometry3d here = tcp_pose_at(BENT_WRIST);
+
+  const PlanResult to_joints =
+    backend().plan_to_joints(joint_target(BENT_WRIST), 5s, cancellation_);
+  const PlanResult ptp =
+    backend().plan_to_candidates({candidate("here", here)}, MotionProfile::Ptp, 5s, cancellation_);
+  const PlanResult lin =
+    backend().plan_to_candidates({candidate("here", here)}, MotionProfile::Lin, 5s, cancellation_);
+
+  EXPECT_EQ(to_joints.plans.size(), 1u) << to_joints.message;
+  EXPECT_EQ(ptp.plans.size(), 1u) << ptp.message;
+  EXPECT_EQ(lin.plans.size(), 1u) << lin.message;
 }
 
 TEST_F(MtcMotionBackendRrtStarTest, JointTargetPlansOnlyInTheBudgetLeftAfterASlowScene)
