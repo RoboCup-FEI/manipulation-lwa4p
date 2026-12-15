@@ -12,9 +12,18 @@ skill_server:
     # joint ranges (34.2 rad): 0.0003 is about 0.01 rad, as joint interpolation does. MoveIt's
     # default 0.005 (0.17 rad) skips thin obstacles; MoveIt then rejected 10 of 33 OMPL paths in
     # the lab scene (2026-11-22). move_group keeps its own setting.
+    # The planner is named here, not left to MoveIt's default for a group without one, so a
+    # planning configuration added to lwa4p_moveit_config cannot change it unnoticed. The
+    # profile repeats the values of moveit_configs_utils' ompl_defaults.yaml.
     ompl:
       arm:
+        default_planner_config: RRTConnect
         longest_valid_segment_fraction: 0.0003
+      planner_configs:
+        RRTConnect:
+          type: geometric::RRTConnect
+          # Longest motion added to a tree; 0 lets OMPL derive it from the joint ranges.
+          range: 0.0
 
     # Joint-space poses a GoToPosition goal can name in named_target.
     # home, work1 and work2 equal the SRDF states of the same names in lwa4p_moveit_config
