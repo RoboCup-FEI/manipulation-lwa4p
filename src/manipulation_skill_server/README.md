@@ -14,6 +14,8 @@ The launch for the real arm is ready but not yet tested on it.
 Type `manipulation_interfaces/action/GoToPosition`; the goal fields are described in [`manipulation_interfaces`](../manipulation_interfaces/README.md).
 
 - The server plans to all candidates within one shared time budget, executes only the plan with the lowest selection cost, and never retries another candidate after a failed motion.
+- It plans in the planning scene of `move_group`; if MoveIt cannot apply all of that scene, for example an object in an unknown frame, the goal ends with `PLANNING_FAILED`.
+- Of the plans to one target, a plan whose trajectory has no points, or whose time stands or runs back while the joints move, is skipped for the next cheapest.
 - Every goal ends with a result that carries an `Outcome`.
   A goal that arrives while another one runs ends at once with `BUSY`.
 - The goal status agrees with the outcome code: `SUCCEEDED` with `SUCCESS`, `CANCELED` with `CANCELED`, `ABORTED` with every other code.
@@ -60,7 +62,7 @@ One goal of any of the three actions runs at a time: a `Grip` during a motion en
 | `trajectory_gripper.answer_timeout_s`, `timeout_margin_s`, `state_timeout_s` | double | 5, 5, 1 | Waits for the controller, extra time per motion, age of a usable gap |
 
 The node also needs the MoveIt kinematics, joint limits and planning pipelines of the robot; `move_group` needs the capability `move_group/ExecuteTaskSolutionCapability`.
-`lwa4p_bringup` sets all of this for the LWA 4P ([`config/skill_server.yaml`](../lwa4p_bringup/config/skill_server.yaml)).
+`lwa4p_bringup` sets all of this for the LWA 4P ([`config/skill_server.yaml`](../lwa4p_bringup/config/skill_server.yaml)), and names the OMPL planner, RRTConnect, instead of leaving it to MoveIt's default.
 The server exits with code 1 if a parameter is missing or invalid.
 
 ## Run locally
@@ -87,7 +89,8 @@ colcon test-result --verbose
 ```
 
 The unit tests use fake motion and gripper backends, a fake `move_group` action server and a fake gripper controller, so they need no robot or simulator.
-Planning with MTC is checked only live, on mock hardware and the simulators.
+`test_mtc_motion_backend` plans with MTC on the LWA 4P model of `lwa4p_moveit_config`, with a fake `get_planning_scene` service in place of `move_group`.
+Execution with MTC is checked live, on mock hardware and the simulators.
 
 ## Code
 
@@ -100,8 +103,12 @@ How each part behaves and why is documented in its header.
 
 ## Known limits
 
-- KDL does not converge reliably at a wrist singularity (joint 5 at 0), as in the LWA 4P poses `home`, `work1` and `work2`: `LIN` cannot start there, and `PTP` may fail to a pose whose only collision-free solutions are singular.
+- KDL does not converge reliably at a wrist singularity (joint 5 at 0), as in the LWA 4P poses `home`, `work1` and `work2`.
+  Whether a `LIN` can start there depends on its direction: from `work1`, 1 cm along the tool Z plans, 1 cm along the tool X does not.
+  `PTP` may fail to a pose whose only collision-free solutions are singular.
 - The selection cost formula is a placeholder until consolidation D02.
 - The only gripper backend drives a `JointTrajectoryController`, as in Isaac Sim. On mock hardware (`GripperActionController`) and on the real arm (`gripper_node`, `GripperCommand`) `Grip` and `Release` end with `EXECUTION_FAILED`; a `GripperCommand` backend follows Tomas's new driver.
 - A position controller cannot set a force: `max_force_n` is validated but not applied; in Isaac Sim the finger drive presses with its stiffness times the remaining distance, at most 80 N.
-- A cancel request during planning waits for the running planner call: at most 0.5 s for the IK search, at most the candidate's share of the budget for OMPL.
+- The planning budget and a cancel request do not interrupt a planner call that already runs: the IK search ends within 0.5 s and OMPL within the candidate's share of the budget, but joint interpolation and `CartesianPath` always run to their end.
+- Right after the start, the server accepts goals before `move_group` has joint states of the arm; such a goal ends with `EXECUTION_FAILED`.
+  Wait until `move_group` has them before the first goal.
