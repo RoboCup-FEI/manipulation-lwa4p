@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <future>
 #include <limits>
 #include <memory>
@@ -240,8 +241,8 @@ TEST_F(SkillServerTest, CandidateGoalReportsSelectedCandidate)
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::SUCCEEDED);
   EXPECT_EQ(finished.result.selected_candidate_id, "b");
   ASSERT_EQ(backend_->planned_candidates.size(), 2u);
-  EXPECT_FALSE(backend_->planned_candidates[0].quality.has_value());
-  EXPECT_EQ(backend_->planned_candidates[1].tcp_pose.frame_id, "arm_base_link");
+  EXPECT_TRUE(std::isnan(backend_->planned_candidates[0].quality));
+  EXPECT_EQ(backend_->planned_candidates[1].tcp_pose.header.frame_id, "arm_base_link");
 }
 
 TEST_F(SkillServerTest, InvalidGoalIsAbortedWithInvalidGoal)
@@ -274,7 +275,7 @@ TEST_F(SkillServerTest, GoalWhileBusyIsAbortedWithBusyAndFirstGoalSucceeds)
   std::promise<void> started;
   std::promise<void> gate;
   auto gate_future = gate.get_future().share();
-  backend_->during_execution = [&started, gate_future](const CancellationToken &) {
+  backend_->during_execution = [&started, gate_future](const CancelCheck &) {
       started.set_value();
       gate_future.wait();
     };
@@ -296,10 +297,10 @@ TEST_F(SkillServerTest, CanceledGoalEndsWithCanceledStatus)
   start();
   std::promise<void> started;
   // The fake stops "the arm" once the server sees the cancel request.
-  backend_->during_execution = [this, &started](const CancellationToken & cancellation) {
+  backend_->during_execution = [this, &started](const CancelCheck & canceled) {
       started.set_value();
       const auto deadline = std::chrono::steady_clock::now() + TIMEOUT;
-      while (!cancellation.cancel_requested() && std::chrono::steady_clock::now() < deadline) {
+      while (!canceled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
       backend_->execution_result = {ExecutionStatus::Canceled, "stopped on request"};
@@ -321,14 +322,13 @@ TEST_F(SkillServerTest, ServerShutdownCancelsRunningGoal)
   start();
   std::promise<void> started;
   auto saw_cancel = std::make_shared<std::atomic<bool>>(false);
-  backend_->during_execution = [this, &started,
-      saw_cancel](const CancellationToken & cancellation) {
+  backend_->during_execution = [this, &started, saw_cancel](const CancelCheck & canceled) {
       started.set_value();
       const auto deadline = std::chrono::steady_clock::now() + TIMEOUT;
-      while (!cancellation.cancel_requested() && std::chrono::steady_clock::now() < deadline) {
+      while (!canceled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
-      saw_cancel->store(cancellation.cancel_requested());
+      saw_cancel->store(canceled());
       backend_->execution_result = {ExecutionStatus::Canceled, "stopped on shutdown"};
     };
   send(named_goal("home"));
@@ -358,7 +358,7 @@ TEST_F(SkillServerTest, CanceledOutcomeWithoutCancelRequestIsAborted)
 TEST_F(SkillServerTest, BackendExceptionAbortsWithInternalErrorAndLaterGoalsToo)
 {
   start();
-  backend_->during_execution = [](const CancellationToken &) {
+  backend_->during_execution = [](const CancelCheck &) {
       throw std::runtime_error("arm state unknown");
     };
 
@@ -427,6 +427,10 @@ protected:
 TEST_F(SkillServerParameterTest, RefusesInvalidParameters)
 {
   expect_refused(rclcpp::Parameter("named_poses.home", std::vector<double>{0.0}));
+  expect_refused(rclcpp::Parameter(
+    "named_poses.home", std::vector<double>{0.0, std::numeric_limits<double>::quiet_NaN()}));
+  expect_refused(
+    rclcpp::Parameter("named_poses.joint_names", std::vector<std::string>{"joint_a", ""}));
   expect_refused(
     rclcpp::Parameter("named_poses.joint_names", std::vector<std::string>{"joint_a", "joint_a"}));
   expect_refused(rclcpp::Parameter("go_to_position.planning_budget_s", 0.0));
@@ -522,7 +526,7 @@ TEST_F(SkillServerTest, GripWhileTheArmMovesIsBusy)
   std::promise<void> started;
   std::promise<void> gate;
   auto gate_future = gate.get_future().share();
-  backend_->during_execution = [&started, gate_future](const CancellationToken &) {
+  backend_->during_execution = [&started, gate_future](const CancelCheck &) {
       started.set_value();
       gate_future.wait();
     };
@@ -544,10 +548,10 @@ TEST_F(SkillServerTest, CanceledGripEndsWithCanceledStatus)
 {
   start();
   std::promise<void> started;
-  gripper_->during_motion = [this, &started](const CancellationToken & cancellation) {
+  gripper_->during_motion = [this, &started](const CancelCheck & canceled) {
       started.set_value();
       const auto deadline = std::chrono::steady_clock::now() + TIMEOUT;
-      while (!cancellation.cancel_requested() && std::chrono::steady_clock::now() < deadline) {
+      while (!canceled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
       gripper_->grip_result = {ClosingStatus::Canceled, "fingers stopped"};

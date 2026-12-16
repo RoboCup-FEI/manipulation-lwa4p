@@ -23,30 +23,31 @@ find_package(tf2_ros REQUIRED)
 find_package(Threads REQUIRED)
 find_package(trajectory_msgs REQUIRED)
 
-# The core without ROS: tasks, runner and backend interfaces. Its tests link only this.
+# The core without rclcpp: the three actions, the runner and the backend interfaces, on the
+# message types of manipulation_interfaces. Its tests link only this.
 add_library(${PROJECT_NAME}_core STATIC
   src/busy_task_runner.cpp
-  src/go_to_position_task.cpp
-  src/grip_task.cpp
+  src/go_to_position.cpp
+  src/grip.cpp
   src/gripper_settings.cpp
-  src/named_pose_table.cpp
-  src/release_task.cpp
+  src/release.cpp
 )
 target_compile_features(${PROJECT_NAME}_core PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
-target_link_libraries(${PROJECT_NAME}_core PUBLIC Threads::Threads)
+target_link_libraries(${PROJECT_NAME}_core PUBLIC
+  ${manipulation_interfaces_TARGETS}
+  Threads::Threads
+)
 set_target_properties(${PROJECT_NAME}_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The ROS layer: parameters, the action server and message conversions, without logic.
+# The ROS layer: parameters and the action servers, without logic.
 add_library(${PROJECT_NAME}_ros STATIC
-  src/conversions.cpp
   src/skill_server_ros.cpp
 )
 target_link_libraries(${PROJECT_NAME}_ros PUBLIC
   ${PROJECT_NAME}_core
-  ${manipulation_interfaces_TARGETS}
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
 )
@@ -106,20 +107,15 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   foreach(test_name
       test_busy_task_runner
-      test_go_to_position_task
-      test_grip_task
+      test_go_to_position
+      test_grip
       test_gripper_settings
-      test_named_pose_table
-      test_release_task)
+      test_release)
     ament_add_gtest(${test_name} test/${test_name}.cpp)
     target_link_libraries(${test_name} ${PROJECT_NAME}_core)
   endforeach()
-  foreach(test_name
-      test_conversions
-      test_skill_server_ros)
-    ament_add_gtest(${test_name} test/${test_name}.cpp TIMEOUT 120)
-    target_link_libraries(${test_name} ${PROJECT_NAME}_ros)
-  endforeach()
+  ament_add_gtest(test_skill_server_ros test/test_skill_server_ros.cpp TIMEOUT 120)
+  target_link_libraries(test_skill_server_ros ${PROJECT_NAME}_ros)
   ament_add_gtest(test_task_solution_executor test/test_task_solution_executor.cpp TIMEOUT 120)
   target_link_libraries(test_task_solution_executor ${PROJECT_NAME}_mtc)
   ament_add_gtest(

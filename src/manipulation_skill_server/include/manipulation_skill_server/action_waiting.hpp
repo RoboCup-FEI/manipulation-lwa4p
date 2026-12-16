@@ -7,7 +7,6 @@
 #include <string>
 
 #include "manipulation_skill_server/polling.hpp"
-#include "manipulation_skill_server/task.hpp"
 #include "rclcpp/context.hpp"
 #include "rclcpp/utilities.hpp"
 #include "rclcpp_action/client.hpp"
@@ -40,21 +39,21 @@ struct SentGoal
 /// @param client The action client.
 /// @param goal The goal.
 /// @param answer_timeout How long to wait for the server to appear and to answer.
-/// @param cancellation Checked while waiting for the server and right before sending.
+/// @param canceled Checked while waiting for the server and right before sending.
 /// @param server_name The server's name for exception messages, such as "move_group".
 /// @return The goal handle, or why nothing was sent.
 /// @throws std::runtime_error if the server does not answer the goal: it may have started.
 template<typename ActionT>
 SentGoal<ActionT> send_goal(
   rclcpp_action::Client<ActionT> & client, const typename ActionT::Goal & goal,
-  std::chrono::steady_clock::duration answer_timeout, const CancellationToken & cancellation,
+  std::chrono::steady_clock::duration answer_timeout, const CancelCheck & canceled,
   const std::string & server_name)
 {
   const bool server_ready = wait_until(
     [&client]() {return client.action_server_is_ready();},
-    std::chrono::steady_clock::now() + answer_timeout, cancellation);
+    std::chrono::steady_clock::now() + answer_timeout, canceled);
   // Checked again right before sending: the last moment a cancel request keeps the joints still.
-  if (cancellation.cancel_requested()) {
+  if (canceled()) {
     return {SendStatus::Canceled, nullptr};
   }
   if (!server_ready) {
@@ -126,7 +125,7 @@ struct WaitedGoal
 /// @param context The ROS context of the client's node.
 /// @param deadline When to stop the goal.
 /// @param stop_timeout How long the server may take to end the goal after the cancel.
-/// @param cancellation Polled while waiting.
+/// @param canceled Polled while waiting.
 /// @param server_name The server's name for exception messages.
 /// @return The result and why it ended.
 /// @throws std::runtime_error if ROS shuts down or the server does not end the goal in time
@@ -136,7 +135,7 @@ WaitedGoal<ActionT> wait_for_goal(
   rclcpp_action::Client<ActionT> & client,
   const typename rclcpp_action::ClientGoalHandle<ActionT>::SharedPtr & handle,
   const rclcpp::Context::SharedPtr & context, std::chrono::steady_clock::time_point deadline,
-  std::chrono::steady_clock::duration stop_timeout, const CancellationToken & cancellation,
+  std::chrono::steady_clock::duration stop_timeout, const CancelCheck & canceled,
   const std::string & server_name)
 {
   auto result_future = client.async_get_result(handle);
@@ -146,7 +145,7 @@ WaitedGoal<ActionT> wait_for_goal(
         "ROS shut down during the motion of " + server_name + "; the joints may still move");
     }
     const bool timed_out = std::chrono::steady_clock::now() > deadline;
-    if (timed_out || cancellation.cancel_requested()) {
+    if (timed_out || canceled()) {
       return {
         cancel_and_wait(client, handle, result_future, context, stop_timeout, server_name),
         timed_out, true};

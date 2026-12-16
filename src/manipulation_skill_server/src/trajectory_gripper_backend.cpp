@@ -134,7 +134,7 @@ void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState
 }
 
 ClosingResult TrajectoryGripperBackend::close(
-  double object_width_m, double force_n, const CancellationToken & cancellation)
+  double object_width_m, double force_n, const CancelCheck & canceled)
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
@@ -147,10 +147,10 @@ ClosingResult TrajectoryGripperBackend::close(
   const auto closing_time = travel_time(*start_gap, 0.0);
   const SentGoal<FollowJointTrajectory> sent = send_goal(
     *client_, make_goal({{0.0, closing_time}, {0.0, closing_time + hold_}}),
-    to_clock(answer_timeout_), cancellation, SERVER_NAME);
+    to_clock(answer_timeout_), canceled, SERVER_NAME);
   switch (sent.status) {
     case SendStatus::Sent:
-      return wait_until_fingers_stop(sent.handle, object_width_m, closing_time, cancellation);
+      return wait_until_fingers_stop(sent.handle, object_width_m, closing_time, canceled);
     case SendStatus::Canceled:
       return {ClosingStatus::Canceled, "canceled before the fingers moved"};
     case SendStatus::NoServer:
@@ -163,7 +163,7 @@ ClosingResult TrajectoryGripperBackend::close(
 
 ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
   const GoalHandle::SharedPtr & handle, double object_width_m,
-  std::chrono::duration<double> closing_time, const CancellationToken & cancellation)
+  std::chrono::duration<double> closing_time, const CancelCheck & canceled)
 {
   auto result_future = client_->async_get_result(handle);
   const auto context = node_->get_node_base_interface()->get_context();
@@ -177,7 +177,7 @@ ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
     if (!rclcpp::ok(context)) {
       throw std::runtime_error("ROS shut down during a grip; the fingers may still move");
     }
-    if (cancellation.cancel_requested()) {
+    if (canceled()) {
       return stop_closing(handle, result_future, ClosingStatus::Canceled, "fingers stopped");
     }
     const std::optional<GapSample> sample = fresh_sample();
@@ -222,8 +222,7 @@ ClosingResult TrajectoryGripperBackend::stop_closing(
   return {status, message};
 }
 
-ExecutionResult TrajectoryGripperBackend::open_to(
-  double target_gap_m, const CancellationToken & cancellation)
+ExecutionResult TrajectoryGripperBackend::open_to(double target_gap_m, const CancelCheck & canceled)
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
@@ -231,7 +230,7 @@ ExecutionResult TrajectoryGripperBackend::open_to(
   }
   const auto opening_time = travel_time(*start_gap, target_gap_m);
   const SentGoal<FollowJointTrajectory> sent = send_goal(
-    *client_, make_goal({{target_gap_m, opening_time}}), to_clock(answer_timeout_), cancellation,
+    *client_, make_goal({{target_gap_m, opening_time}}), to_clock(answer_timeout_), canceled,
     SERVER_NAME);
   switch (sent.status) {
     case SendStatus::Sent:
@@ -246,8 +245,8 @@ ExecutionResult TrajectoryGripperBackend::open_to(
 
   const WaitedGoal<FollowJointTrajectory> waited = wait_for_goal(
     *client_, sent.handle, node_->get_node_base_interface()->get_context(),
-    Clock::now() + to_clock(opening_time + timeout_margin_), to_clock(answer_timeout_),
-    cancellation, SERVER_NAME);
+    Clock::now() + to_clock(opening_time + timeout_margin_), to_clock(answer_timeout_), canceled,
+    SERVER_NAME);
   if (waited.result.code == rclcpp_action::ResultCode::SUCCEEDED) {
     return {ExecutionStatus::Succeeded, "opened to " + gap_text(target_gap_m)};
   }

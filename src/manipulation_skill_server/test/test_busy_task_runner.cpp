@@ -1,13 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
-#include <utility>
+#include <vector>
 
-#include "fakes.hpp"
 #include "manipulation_skill_server/busy_task_runner.hpp"
 
 namespace manipulation_skill_server::test
@@ -15,78 +18,89 @@ namespace manipulation_skill_server::test
 namespace
 {
 
-struct SimpleResult
-{
-  Outcome outcome;
-};
+using Job = BusyTaskRunner::Job;
+using Outcome = BusyTaskRunner::Outcome;
 
-using Record = ResultRecord<SimpleResult>;
-
-/// What a scripted task does when it runs.
-enum class Behaviour
-{
-  Succeed,
-  Throw,
-};
-
-/// A task that tells when it started and waits for the test to let it finish.
-class GatedTask : public Task<SimpleResult>
+/// The outcomes one caller receives, from any thread.
+class Record
 {
 public:
-  GatedTask(
-    std::shared_ptr<Record> record, std::shared_future<void> gate, Behaviour behaviour,
-    std::promise<void> * started = nullptr)
-  : Task<SimpleResult>(std::make_unique<FakeTaskContext<SimpleResult>>(std::move(record))),
-    gate_(std::move(gate)),
-    behaviour_(behaviour),
-    started_(started)
+  void add(const Outcome & outcome)
   {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      outcomes_.push_back(outcome);
+    }
+    changed_.notify_all();
+    if (on_result) {
+      on_result();
+    }
   }
 
-protected:
-  SimpleResult run() override
+  /// Runs on the delivering thread after each result, as a caller reacting to it would.
+  std::function<void()> on_result;
+
+  bool wait_for_one()
   {
-    if (started_ != nullptr) {
-      started_->set_value();
-    }
-    gate_.wait();
-    if (behaviour_ == Behaviour::Throw) {
-      throw std::runtime_error("arm state unknown");
-    }
-    return {{OutcomeCode::Success, "done"}};
+    std::unique_lock<std::mutex> lock(mutex_);
+    return changed_.wait_for(
+      lock, std::chrono::seconds(5), [this]() {return !outcomes_.empty();});
+  }
+
+  std::vector<Outcome> outcomes() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return outcomes_;
   }
 
 private:
-  std::shared_future<void> gate_;
-  Behaviour behaviour_;
-  std::promise<void> * started_;
+  mutable std::mutex mutex_;
+  std::condition_variable changed_;
+  std::vector<Outcome> outcomes_;
 };
 
-std::shared_future<void> open_gate()
+Outcome make_outcome(std::uint8_t code, const std::string & message)
 {
-  std::promise<void> gate;
-  gate.set_value();
-  return gate.get_future().share();
+  Outcome outcome;
+  outcome.code = code;
+  outcome.message = message;
+  return outcome;
 }
 
-std::unique_ptr<GatedTask> instant_task(std::shared_ptr<Record> record)
+/// A job whose `run` calls `work`, delivering SUCCESS into `record`.
+Job make_job(const std::shared_ptr<Record> & record, std::function<void()> work = [] {})
 {
-  return std::make_unique<GatedTask>(std::move(record), open_gate(), Behaviour::Succeed);
+  return {
+    work, [record]() {record->add(make_outcome(Outcome::SUCCESS, "done"));},
+    [record](const Outcome & outcome) {record->add(outcome);}};
 }
 
-TEST(BusyTaskRunner, RunsAcceptedTaskAndDeliversItsResult)
+/// A job that tells when it started and waits for the test to open the gate.
+Job gated_job(
+  const std::shared_ptr<Record> & record, std::shared_future<void> gate,
+  std::promise<void> * started = nullptr)
+{
+  return make_job(record, [gate, started]() {
+             if (started != nullptr) {
+               started->set_value();
+             }
+             gate.wait();
+  });
+}
+
+TEST(BusyTaskRunner, RunsAcceptedJobAndDeliversItsResult)
 {
   BusyTaskRunner runner;
   auto record = std::make_shared<Record>();
 
-  runner.submit(instant_task(record));
+  runner.submit(make_job(record));
 
-  ASSERT_TRUE(record->wait_for(1));
-  ASSERT_EQ(record->results().size(), 1u);
-  EXPECT_EQ(record->results()[0].outcome.code, OutcomeCode::Success);
+  ASSERT_TRUE(record->wait_for_one());
+  ASSERT_EQ(record->outcomes().size(), 1u);
+  EXPECT_EQ(record->outcomes()[0].code, Outcome::SUCCESS);
 }
 
-TEST(BusyTaskRunner, RefusesTaskWithBusyWhileAnotherRuns)
+TEST(BusyTaskRunner, RefusesJobWithBusyWhileAnotherRuns)
 {
   BusyTaskRunner runner;
   std::promise<void> gate;
@@ -94,38 +108,36 @@ TEST(BusyTaskRunner, RefusesTaskWithBusyWhileAnotherRuns)
   auto running = std::make_shared<Record>();
   auto refused = std::make_shared<Record>();
 
-  runner.submit(
-    std::make_unique<GatedTask>(running, gate.get_future().share(), Behaviour::Succeed, &started));
+  runner.submit(gated_job(running, gate.get_future().share(), &started));
   started.get_future().wait();
 
-  runner.submit(instant_task(refused));
+  runner.submit(make_job(refused));
 
-  ASSERT_EQ(refused->results().size(), 1u);  // delivered before submit() returned
-  EXPECT_EQ(refused->results()[0].outcome.code, OutcomeCode::Busy);
-  EXPECT_TRUE(running->results().empty());
+  ASSERT_EQ(refused->outcomes().size(), 1u);  // delivered before submit() returned
+  EXPECT_EQ(refused->outcomes()[0].code, Outcome::BUSY);
+  EXPECT_TRUE(running->outcomes().empty());
 
   gate.set_value();
-  ASSERT_TRUE(running->wait_for(1));
-  EXPECT_EQ(running->results()[0].outcome.code, OutcomeCode::Success);
-  EXPECT_EQ(refused->results().size(), 1u);
+  ASSERT_TRUE(running->wait_for_one());
+  EXPECT_EQ(running->outcomes()[0].code, Outcome::SUCCESS);
+  EXPECT_EQ(refused->outcomes().size(), 1u);
 }
 
-TEST(BusyTaskRunner, RefusesTaskWithBusyBeforeWorkerPicksUpAcceptedOne)
+TEST(BusyTaskRunner, RefusesJobWithBusyBeforeWorkerPicksUpAcceptedOne)
 {
-  // The worker may still be waiting for its first task: submit() must reserve it itself.
+  // The worker may still be waiting for its first job: submit() must reserve it itself.
   BusyTaskRunner runner;
   std::promise<void> gate;
   auto running = std::make_shared<Record>();
   auto refused = std::make_shared<Record>();
 
-  runner.submit(
-    std::make_unique<GatedTask>(running, gate.get_future().share(), Behaviour::Succeed));
-  runner.submit(instant_task(refused));
+  runner.submit(gated_job(running, gate.get_future().share()));
+  runner.submit(make_job(refused));
 
-  ASSERT_EQ(refused->results().size(), 1u);
-  EXPECT_EQ(refused->results()[0].outcome.code, OutcomeCode::Busy);
+  ASSERT_EQ(refused->outcomes().size(), 1u);
+  EXPECT_EQ(refused->outcomes()[0].code, Outcome::BUSY);
   gate.set_value();
-  ASSERT_TRUE(running->wait_for(1));
+  ASSERT_TRUE(running->wait_for_one());
 }
 
 TEST(BusyTaskRunner, WorkerIsFreeWhenCallerGetsResult)
@@ -134,41 +146,45 @@ TEST(BusyTaskRunner, WorkerIsFreeWhenCallerGetsResult)
   BusyTaskRunner runner;
   auto first = std::make_shared<Record>();
   auto second = std::make_shared<Record>();
-  first->on_result = [&runner, second]() {runner.submit(instant_task(second));};
+  first->on_result = [&runner, second]() {runner.submit(make_job(second));};
 
-  runner.submit(instant_task(first));
+  runner.submit(make_job(first));
 
-  ASSERT_TRUE(second->wait_for(1));
-  EXPECT_EQ(second->results()[0].outcome.code, OutcomeCode::Success);
+  ASSERT_TRUE(second->wait_for_one());
+  EXPECT_EQ(second->outcomes()[0].code, Outcome::SUCCESS);
 }
 
-TEST(BusyTaskRunner, ThrowingTaskEndsWithInternalErrorAndFaultsRunner)
+TEST(BusyTaskRunner, ThrowingJobEndsWithInternalErrorAndFaultsRunner)
 {
   BusyTaskRunner runner;
   auto failing = std::make_shared<Record>();
   auto later = std::make_shared<Record>();
 
-  runner.submit(std::make_unique<GatedTask>(failing, open_gate(), Behaviour::Throw));
-  ASSERT_TRUE(failing->wait_for(1));
-  ASSERT_EQ(failing->results().size(), 1u);
-  EXPECT_EQ(failing->results()[0].outcome.code, OutcomeCode::InternalError);
-  EXPECT_NE(failing->results()[0].outcome.message.find("arm state unknown"), std::string::npos);
+  runner.submit(make_job(failing, []() {throw std::runtime_error("arm state unknown");}));
+  ASSERT_TRUE(failing->wait_for_one());
+  ASSERT_EQ(failing->outcomes().size(), 1u);
+  EXPECT_EQ(failing->outcomes()[0].code, Outcome::INTERNAL_ERROR);
+  EXPECT_NE(failing->outcomes()[0].message.find("arm state unknown"), std::string::npos);
 
-  // The fault is recorded before the failing task's result is delivered.
-  runner.submit(instant_task(later));
+  // The fault is recorded before the failing job's result is delivered.
+  runner.submit(make_job(later));
 
-  ASSERT_EQ(later->results().size(), 1u);
-  EXPECT_EQ(later->results()[0].outcome.code, OutcomeCode::InternalError);
-  EXPECT_NE(later->results()[0].outcome.message.find("arm state unknown"), std::string::npos);
+  ASSERT_EQ(later->outcomes().size(), 1u);
+  EXPECT_EQ(later->outcomes()[0].code, Outcome::INTERNAL_ERROR);
+  EXPECT_NE(later->outcomes()[0].message.find("arm state unknown"), std::string::npos);
 }
 
-TEST(BusyTaskRunner, RejectsNullTask)
+TEST(BusyTaskRunner, RejectsIncompleteJob)
 {
   BusyTaskRunner runner;
-  EXPECT_THROW(runner.submit(nullptr), std::invalid_argument);
+  auto record = std::make_shared<Record>();
+  Job job = make_job(record);
+  job.deliver = nullptr;
+  EXPECT_THROW(runner.submit(job), std::invalid_argument);
+  EXPECT_THROW(runner.submit(Job{}), std::invalid_argument);
 }
 
-TEST(BusyTaskRunner, DestructorWaitsForRunningTask)
+TEST(BusyTaskRunner, DestructorWaitsForRunningJob)
 {
   std::promise<void> gate;
   std::promise<void> started;
@@ -176,8 +192,7 @@ TEST(BusyTaskRunner, DestructorWaitsForRunningTask)
   std::future<void> destroyed;
   {
     auto runner = std::make_unique<BusyTaskRunner>();
-    runner->submit(
-      std::make_unique<GatedTask>(record, gate.get_future().share(), Behaviour::Succeed, &started));
+    runner->submit(gated_job(record, gate.get_future().share(), &started));
     started.get_future().wait();
     destroyed = std::async(std::launch::async, [&runner]() {runner.reset();});
 
@@ -185,21 +200,8 @@ TEST(BusyTaskRunner, DestructorWaitsForRunningTask)
     gate.set_value();
     destroyed.wait();
   }
-  ASSERT_EQ(record->results().size(), 1u);
-  EXPECT_EQ(record->results()[0].outcome.code, OutcomeCode::Success);
-}
-
-class InstantTask : public Task<SimpleResult>
-{
-public:
-  using Task<SimpleResult>::Task;
-
-protected:
-  SimpleResult run() override {return {{OutcomeCode::Success, ""}};}
-};
-
-TEST(Task, RejectsNullContext) {
-                                 EXPECT_THROW(InstantTask(nullptr), std::invalid_argument);
+  ASSERT_EQ(record->outcomes().size(), 1u);
+  EXPECT_EQ(record->outcomes()[0].code, Outcome::SUCCESS);
 }
 
 }  // namespace

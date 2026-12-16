@@ -9,50 +9,25 @@ namespace manipulation_skill_server
 /// @return It as text in millimetres with one decimal, such as "12.5 mm", for messages.
 std::string gap_text(double gap_m);
 
-/// @brief The gripping force range in newtons.
-struct ForceRange
-{
-  double min_n{0.0};
-  double max_n{0.0};
-};
-
 /// @brief Server configuration of `Grip` and `Release`: what the gripper can do.
-class GripperSettings
+struct GripperSettings
 {
-public:
-  /// @param max_gap_m The widest fingertip gap.
-  /// @param open_gap_m The gap `Release` opens to when its goal gives none.
-  /// @param force_range The gripping forces a goal may ask for.
-  /// @param default_force_n The force of a goal that asks for none.
-  /// @param gap_tolerance_m How far below a target gap the fingers count as there.
+  /// The widest fingertip gap.
+  double max_gap_m{0.0};
+  /// The gap `Release` opens to when its goal gives none.
+  double open_gap_m{0.0};
+  /// The gripping forces a goal may ask for.
+  double min_force_n{0.0};
+  double max_force_n{0.0};
+  /// The force of a goal that asks for none.
+  double default_force_n{0.0};
+  /// How far below a target gap the fingers count as there.
+  double gap_tolerance_m{0.002};
+
   /// @throws std::invalid_argument unless all values are finite and
-  ///   0 < open_gap_m <= max_gap_m, 0 < min_n <= default_force_n <= max_n,
+  ///   0 < open_gap_m <= max_gap_m, 0 < min_force_n <= default_force_n <= max_force_n,
   ///   0 <= gap_tolerance_m < open_gap_m.
-  GripperSettings(
-    double max_gap_m, double open_gap_m, ForceRange force_range, double default_force_n,
-    double gap_tolerance_m);
-
-  /// @return The widest fingertip gap.
-  double max_gap_m() const;
-
-  /// @return The gap `Release` opens to when its goal gives none.
-  double open_gap_m() const;
-
-  /// @return The gripping forces a goal may ask for.
-  const ForceRange & force_range() const;
-
-  /// @return The force of a goal that asks for none.
-  double default_force_n() const;
-
-  /// @return How far below a target gap the fingers count as there.
-  double gap_tolerance_m() const;
-
-private:
-  double max_gap_m_;
-  double open_gap_m_;
-  ForceRange force_range_;
-  double default_force_n_;
-  double gap_tolerance_m_;
+  void validate() const;
 };
 
 }  // namespace manipulation_skill_server

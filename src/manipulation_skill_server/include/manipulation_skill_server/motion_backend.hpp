@@ -1,40 +1,32 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include "manipulation_skill_server/task.hpp"
-#include "manipulation_skill_server/types.hpp"
+#include "manipulation_interfaces/msg/tcp_candidate.hpp"
+#include "manipulation_skill_server/polling.hpp"
 
 namespace manipulation_skill_server
 {
 
+/// @brief Joint positions by joint name: radians for revolute, metres for prismatic joints.
+using JointTarget = std::map<std::string, double>;
+
+using TcpCandidate = manipulation_interfaces::msg::TcpCandidate;
+
 /// @brief A feasible motion found by a `MotionBackend`; the backend's subclass holds the plan.
-class PlannedMotion
+struct PlannedMotion
 {
-public:
   virtual ~PlannedMotion() = default;
 
-  /// @return The id of the candidate this motion reaches; empty for a named target.
-  const std::string & candidate_id() const {return candidate_id_;}
-
-  /// @return How inconvenient the motion is: finite, lower is better, on the backend's scale.
-  double motion_cost() const {return motion_cost_;}
-
-protected:
-  /// @param candidate_id The id of the candidate this motion reaches; empty for a named target.
-  /// @param motion_cost How inconvenient the motion is, lower is better.
-  PlannedMotion(std::string candidate_id, double motion_cost)
-  : candidate_id_(std::move(candidate_id)), motion_cost_(motion_cost)
-  {
-  }
-
-private:
-  std::string candidate_id_;
-  double motion_cost_;
+  /// The id of the candidate this motion reaches; empty for a named target.
+  std::string candidate_id;
+  /// How inconvenient the motion is: finite, lower is better, on the backend's scale.
+  double motion_cost{0.0};
 };
 
 /// @brief The feasible motions a backend found, or why it found none.
@@ -69,34 +61,33 @@ public:
 
   /// @brief Plans from the current state to every candidate within one shared time budget.
   ///
-  /// Returns early with what it has when `cancellation` asks to stop.
+  /// Returns early with what it has when the caller cancels.
   /// @param candidates Validated candidates: unique ids, frames set, unit quaternions.
-  /// @param profile The validated motion profile.
+  /// @param profile The validated motion profile, `GoToPosition::Goal::PTP` or `LIN`.
   /// @param budget The total planning time for all candidates.
-  /// @param cancellation Polled during planning.
+  /// @param canceled Polled during planning.
   /// @return Every feasible motion found.
   virtual PlanResult plan_to_candidates(
-    const std::vector<TcpCandidate> & candidates, MotionProfile profile,
-    std::chrono::duration<double> budget, const CancellationToken & cancellation) = 0;
+    const std::vector<TcpCandidate> & candidates, std::uint8_t profile,
+    std::chrono::duration<double> budget, const CancelCheck & canceled) = 0;
 
   /// @brief Plans a joint-space motion from the current state to joint positions.
   /// @param target Joint positions by joint name.
   /// @param budget The planning time.
-  /// @param cancellation Polled during planning.
+  /// @param canceled Polled during planning.
   /// @return The motion with an empty candidate id, or no plan.
   virtual PlanResult plan_to_joints(
     const JointTarget & target, std::chrono::duration<double> budget,
-    const CancellationToken & cancellation) = 0;
+    const CancelCheck & canceled) = 0;
 
   /// @brief Executes a motion this backend planned and waits until the arm is at rest.
   ///
-  /// Stops the arm when `cancellation` asks to.
+  /// Stops the arm when the caller cancels.
   /// @param motion A motion returned by this backend.
-  /// @param cancellation Polled during execution.
+  /// @param canceled Polled during execution.
   /// @return How the execution ended.
   /// @throws std::runtime_error if the arm is not known to be at rest.
-  virtual ExecutionResult execute(
-    const PlannedMotion & motion, const CancellationToken & cancellation) = 0;
+  virtual ExecutionResult execute(const PlannedMotion & motion, const CancelCheck & canceled) = 0;
 };
 
 }  // namespace manipulation_skill_server

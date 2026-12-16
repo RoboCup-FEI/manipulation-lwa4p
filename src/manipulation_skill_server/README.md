@@ -91,8 +91,8 @@ Planning with MTC is checked only live, on mock hardware and the simulators.
 
 ## Code
 
-- `manipulation_skill_server_core`: the tasks and the task runner, plain C++17 without ROS or MoveIt.
-- `manipulation_skill_server_ros`: message and parameter conversion, the action server.
+- `manipulation_skill_server_core`: the functions `go_to_position()`, `grip()` and `release()`, the runner and the backend interfaces; plain C++17 on the message types of `manipulation_interfaces`, without `rclcpp` or MoveIt.
+- `manipulation_skill_server_ros`: the parameters and the action servers, which hand every goal to the runner.
 - `manipulation_skill_server_mtc`: the motion backend on MTC and `move_group`.
 - `manipulation_skill_server_gripper`: the gripper backend on a `JointTrajectoryController` (`TrajectoryGripperBackend`).
 

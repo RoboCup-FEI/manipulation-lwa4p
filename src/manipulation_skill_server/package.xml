@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>
     Skill server of the manipulation subsystem: the GoToPosition, Grip and Release action
-    servers, their core without ROS (the tasks, the busy task runner and the backend
+    servers, their core without rclcpp (the three actions, the busy task runner and the backend
     interfaces), the motion backend on the MoveIt Task Constructor and a gripper backend on a
     joint trajectory controller.
   </description>

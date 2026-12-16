@@ -45,13 +45,12 @@ TaskSolutionExecutor::TaskSolutionExecutor(rclcpp::Node::SharedPtr node, Executi
 }
 
 ExecutionResult TaskSolutionExecutor::execute(
-  const moveit_task_constructor_msgs::msg::Solution & solution,
-  const CancellationToken & cancellation)
+  const moveit_task_constructor_msgs::msg::Solution & solution, const CancelCheck & canceled)
 {
   ExecuteTaskSolution::Goal goal;
   goal.solution = solution;
   const SentGoal<ExecuteTaskSolution> sent =
-    send_goal(*client_, goal, to_clock(timeouts_.answer), cancellation, "move_group");
+    send_goal(*client_, goal, to_clock(timeouts_.answer), canceled, "move_group");
   switch (sent.status) {
     case SendStatus::Sent:
       break;
@@ -65,17 +64,17 @@ ExecutionResult TaskSolutionExecutor::execute(
     case SendStatus::Rejected:
       return {ExecutionStatus::Failed, "move_group rejected the motion"};
   }
-  return wait_for_result(sent.handle, planned_duration_of(solution), cancellation);
+  return wait_for_result(sent.handle, planned_duration_of(solution), canceled);
 }
 
 ExecutionResult TaskSolutionExecutor::wait_for_result(
   const GoalHandle::SharedPtr & goal_handle, std::chrono::duration<double> planned_duration,
-  const CancellationToken & cancellation)
+  const CancelCheck & canceled)
 {
   const WaitedGoal<ExecuteTaskSolution> waited = wait_for_goal(
     *client_, goal_handle, node_->get_node_base_interface()->get_context(),
     Clock::now() + to_clock(planned_duration + timeouts_.margin), to_clock(timeouts_.answer),
-    cancellation, "move_group");
+    canceled, "move_group");
 
   // A motion that ended at its target counts, even if a stop was requested meanwhile.
   if (waited.result.code == rclcpp_action::ResultCode::SUCCEEDED) {

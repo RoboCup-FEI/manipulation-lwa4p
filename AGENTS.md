@@ -127,10 +127,13 @@ Never reformat Tomas's files.
   No copyright headers in source files: `LICENSE-TEAM` covers them (§3).
   Headers are `.hpp` with `#pragma once`, under `include/<package>/`.
   Split each node into `<name>_node.cpp` (only `main` and spin), `<name>_ros.cpp` (ROS interface, no logic) and logic files that build and test without ROS.
+  "Without ROS" means without `rclcpp`, nodes, executors, parameters and the middleware.
+  Message, service and action types (`*_msgs`, `*_interfaces`) are the exception: they are plain data structures, so logic files use them directly.
+  Do not mirror them in own types and conversion layers.
   Types in `PascalCase`, functions and variables in `snake_case`, members end with `_`, constants in `UPPER_CASE`.
   Package code lives in the package namespace.
 - **Python:** PEP 8, 99 columns (the `ament_flake8` limit), single quotes, the `ament` linters.
-  Move non-trivial logic into a module without ROS.
+  Move non-trivial logic into a module without ROS; message types are allowed there, as in C++.
 - **Packages:** parameters in YAML files, not in launch files; Python launch files; resources found through the ament index, not relative paths; a `README.md` in every package.
 - **Markdown:** one sentence per line, an empty line around headings and code blocks, a language on every code block.
 
@@ -264,7 +267,7 @@ Everything above the action level must work unchanged on every backend:
    They never call `controller_manager` services or require simulator services.
 2. MTC plans only inside `GoToPosition`.
    The server adds no implicit pick or place sequences; `Grip` reports grasp evidence and the server monitors holding.
-   Keep the application layer free of ROS, with ROS, MoveIt and MTC behind adapters.
+   Keep the application layer free of ROS, with ROS, MoveIt and MTC behind adapters; message types are allowed (§4).
 3. Skills are ROS 2 actions with interfaces in a dedicated `*_interfaces` package.
    Every accepted goal ends with a result carrying an outcome code.
    Convert low-level errors to the enumeration in one place.

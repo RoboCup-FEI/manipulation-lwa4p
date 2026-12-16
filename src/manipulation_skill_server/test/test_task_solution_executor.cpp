@@ -24,12 +24,14 @@ using Clock = std::chrono::steady_clock;
 using ExecuteTaskSolution = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
 using ServerGoalHandle = rclcpp_action::ServerGoalHandle<ExecuteTaskSolution>;
 
-class Cancellation : public CancellationToken
+struct Cancellation
 {
-public:
-  bool cancel_requested() const override {return requested.load();}
-
   std::atomic<bool> requested{false};
+
+  CancelCheck check()
+  {
+    return [this]() {return requested.load();};
+  }
 };
 
 /// What the fake move_group does with a goal.
@@ -149,7 +151,7 @@ protected:
   ExecutionResult execute(ExecutionTimeouts timeouts)
   {
     TaskSolutionExecutor executor(node_, timeouts);
-    return executor.execute(moveit_task_constructor_msgs::msg::Solution(), cancellation_);
+    return executor.execute(moveit_task_constructor_msgs::msg::Solution(), cancellation_.check());
   }
 
   /// Requests cancellation from another thread after `delay`, as the action server does.

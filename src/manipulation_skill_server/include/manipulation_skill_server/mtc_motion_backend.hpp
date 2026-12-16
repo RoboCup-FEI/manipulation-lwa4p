@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -66,18 +67,17 @@ public:
   /// candidate does not use goes to the candidates after it. The message lists every
   /// candidate without a plan and why.
   PlanResult plan_to_candidates(
-    const std::vector<TcpCandidate> & candidates, MotionProfile profile,
-    std::chrono::duration<double> budget, const CancellationToken & cancellation) override;
+    const std::vector<TcpCandidate> & candidates, std::uint8_t profile,
+    std::chrono::duration<double> budget, const CancelCheck & canceled) override;
 
   PlanResult plan_to_joints(
     const JointTarget & target, std::chrono::duration<double> budget,
-    const CancellationToken & cancellation) override;
+    const CancelCheck & canceled) override;
 
   /// @brief Executes the motion with `TaskSolutionExecutor`.
   /// @throws std::runtime_error if `move_group` does not finish the motion or ROS shuts
   ///   down during it: then the arm may still move.
-  ExecutionResult execute(
-    const PlannedMotion & motion, const CancellationToken & cancellation) override;
+  ExecutionResult execute(const PlannedMotion & motion, const CancelCheck & canceled) override;
 
 private:
   using TaskPtr = std::unique_ptr<moveit::task_constructor::Task>;
@@ -94,14 +94,14 @@ private:
 
   // Null after the deadline or a cancel request.
   planning_scene::PlanningScenePtr current_scene(
-    std::chrono::steady_clock::time_point deadline, const CancellationToken & cancellation) const;
+    std::chrono::steady_clock::time_point deadline, const CancelCheck & canceled) const;
   geometry_msgs::msg::PoseStamped to_model_frame(
-    const StampedPose & pose, std::chrono::steady_clock::time_point wait_until_time,
-    const CancellationToken & cancellation) const;
+    const geometry_msgs::msg::PoseStamped & pose,
+    std::chrono::steady_clock::time_point wait_until_time, const CancelCheck & canceled) const;
 
   PlanResult plan(
     TaskPtr task, const std::string & candidate_id, std::chrono::duration<double> budget,
-    const CancellationToken & cancellation) const;
+    const CancelCheck & canceled) const;
 
   rclcpp::Node::SharedPtr node_;
   std::string arm_group_;

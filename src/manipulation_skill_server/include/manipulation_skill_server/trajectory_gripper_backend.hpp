@@ -50,13 +50,12 @@ public:
   /// stop.
   /// @throws std::runtime_error if the controller does not stop after a cancel request or ROS
   ///   shuts down during the grip: then the fingers may still move.
-  ClosingResult close(
-    double object_width_m, double force_n, const CancellationToken & cancellation) override;
+  ClosingResult close(double object_width_m, double force_n, const CancelCheck & canceled) override;
 
   /// @brief Opens with a trajectory to the gap and waits for the controller's result.
   /// @throws std::runtime_error if the controller does not answer, does not stop after a cancel
   ///   request, or ROS shuts down during the motion: then the fingers may still move.
-  ExecutionResult open_to(double gap_m, const CancellationToken & cancellation) override;
+  ExecutionResult open_to(double gap_m, const CancelCheck & canceled) override;
 
 private:
   using FollowJointTrajectory = control_msgs::action::FollowJointTrajectory;
@@ -84,7 +83,7 @@ private:
   std::chrono::duration<double> travel_time(double from_m, double to_m) const;
   ClosingResult wait_until_fingers_stop(
     const GoalHandle::SharedPtr & handle, double object_width_m,
-    std::chrono::duration<double> closing_time, const CancellationToken & cancellation);
+    std::chrono::duration<double> closing_time, const CancelCheck & canceled);
   ClosingResult stop_closing(
     const GoalHandle::SharedPtr & handle,
     std::shared_future<GoalHandle::WrappedResult> & result_future, ClosingStatus status,

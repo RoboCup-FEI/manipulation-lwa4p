@@ -4,12 +4,12 @@
 #include <string>
 
 #include "manipulation_skill_server/motion_backend.hpp"
-#include "manipulation_skill_server/task.hpp"
+#include "manipulation_skill_server/polling.hpp"
 
 namespace manipulation_skill_server
 {
 
-/// @brief How closing the fingers on an object ended; `GripTask` maps it to an `Outcome`.
+/// @brief How closing the fingers on an object ended; `grip()` maps it to an outcome.
 enum class ClosingStatus
 {
   Holding,   ///< The fingers stopped on an object and keep pressing it.
@@ -27,8 +27,8 @@ struct ClosingResult
 
 /// @brief Moves the fingers of a parallel gripper; implemented per gripper and simulator.
 ///
-/// Widths are fingertip gaps in metres. The backend checks no goal: `GripTask` and
-/// `ReleaseTask` validate against `GripperSettings` first.
+/// Widths are fingertip gaps in metres. The backend checks no goal: `grip()` and `release()`
+/// validate against `GripperSettings` first.
 class GripperBackend
 {
 public:
@@ -43,21 +43,21 @@ public:
   /// @param object_width_m The expected object width; a gripper that grasps by nominal width
   ///   needs it.
   /// @param force_n The gripping force within the gripper's range.
-  /// @param cancellation Polled while the fingers move.
+  /// @param canceled Polled while the fingers move.
   /// @return How the grip ended.
   /// @throws std::runtime_error if the fingers are not known to have stopped.
   virtual ClosingResult close(
-    double object_width_m, double force_n, const CancellationToken & cancellation) = 0;
+    double object_width_m, double force_n, const CancelCheck & canceled) = 0;
 
   /// @brief Opens the fingers to a gap at least as wide as the current one and waits until they
   /// stop.
   ///
   /// It ends a grip that keeps pressing an object, also when the gap is the current one.
   /// @param gap_m The target gap.
-  /// @param cancellation Polled while the fingers move.
+  /// @param canceled Polled while the fingers move.
   /// @return How the motion ended.
   /// @throws std::runtime_error if the fingers are not known to have stopped.
-  virtual ExecutionResult open_to(double gap_m, const CancellationToken & cancellation) = 0;
+  virtual ExecutionResult open_to(double gap_m, const CancelCheck & canceled) = 0;
 };
 
 }  // namespace manipulation_skill_server

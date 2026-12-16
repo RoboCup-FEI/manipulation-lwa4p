@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <functional>
 #include <limits>
 #include <stdexcept>
 
@@ -13,17 +14,25 @@ namespace
 
 constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 
+/// Expects `validate()` to throw for the WSG settings with one change.
+void expect_invalid(const std::function<void(GripperSettings &)> & change)
+{
+  GripperSettings settings = wsg_settings();
+  change(settings);
+  EXPECT_THROW(settings.validate(), std::invalid_argument);
+}
+
 TEST(GripperSettingsTest, RejectsInconsistentValues)
 {
-  EXPECT_NO_THROW(wsg_settings());
-  EXPECT_THROW(GripperSettings(0.08, 0.09, {5.0, 80.0}, 35.0, 0.002), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.0, {5.0, 80.0}, 35.0, 0.002), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.08, {0.0, 80.0}, 35.0, 0.002), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.08, {5.0, 80.0}, 90.0, 0.002), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.08, {5.0, 80.0}, 4.0, 0.002), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.08, {5.0, 80.0}, 35.0, -0.001), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(0.09, 0.08, {5.0, 80.0}, 35.0, 0.08), std::invalid_argument);
-  EXPECT_THROW(GripperSettings(NAN_VALUE, 0.08, {5.0, 80.0}, 35.0, 0.002), std::invalid_argument);
+  EXPECT_NO_THROW(wsg_settings().validate());
+  expect_invalid([](GripperSettings & s) {s.open_gap_m = 0.09;});
+  expect_invalid([](GripperSettings & s) {s.open_gap_m = 0.0;});
+  expect_invalid([](GripperSettings & s) {s.min_force_n = 0.0;});
+  expect_invalid([](GripperSettings & s) {s.default_force_n = 90.0;});
+  expect_invalid([](GripperSettings & s) {s.default_force_n = 4.0;});
+  expect_invalid([](GripperSettings & s) {s.gap_tolerance_m = -0.001;});
+  expect_invalid([](GripperSettings & s) {s.gap_tolerance_m = 0.085;});
+  expect_invalid([](GripperSettings & s) {s.max_gap_m = NAN_VALUE;});
 }
 
 TEST(GapTextTest, WritesMillimetres)
