@@ -21,8 +21,6 @@ namespace manipulation_skill_server
 namespace
 {
 
-using Outcome = manipulation_interfaces::msg::Outcome;
-
 /// For logs: the constant name of an outcome code in `Outcome.msg`.
 const char * outcome_name(std::uint8_t code)
 {
@@ -100,9 +98,7 @@ BusyTaskRunner::Job make_job(
   job.run = [handle, work, canceled, result]() {*result = work(*handle->get_goal(), canceled);};
   job.deliver = [handle, result, logger]() {deliver<ActionT>(*handle, *result, logger);};
   job.deliver_outcome = [handle, logger](const Outcome & outcome) {
-      typename ActionT::Result outcome_only;
-      outcome_only.outcome = outcome;
-      deliver<ActionT>(*handle, outcome_only, logger);
+      deliver<ActionT>(*handle, make_result<typename ActionT::Result>(outcome), logger);
     };
   return job;
 }

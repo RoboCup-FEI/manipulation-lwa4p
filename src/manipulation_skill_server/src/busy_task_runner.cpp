@@ -1,6 +1,5 @@
 #include "manipulation_skill_server/busy_task_runner.hpp"
 
-#include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <string>
@@ -8,19 +7,6 @@
 
 namespace manipulation_skill_server
 {
-
-namespace
-{
-
-BusyTaskRunner::Outcome make_outcome(std::uint8_t code, std::string message)
-{
-  BusyTaskRunner::Outcome outcome;
-  outcome.code = code;
-  outcome.message = std::move(message);
-  return outcome;
-}
-
-}  // namespace
 
 BusyTaskRunner::BusyTaskRunner()
 : worker_([this]() {worker_loop();}) {}

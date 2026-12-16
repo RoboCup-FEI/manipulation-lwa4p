@@ -19,7 +19,6 @@ namespace
 {
 
 using Job = BusyTaskRunner::Job;
-using Outcome = BusyTaskRunner::Outcome;
 
 /// The outcomes one caller receives, from any thread.
 class Record

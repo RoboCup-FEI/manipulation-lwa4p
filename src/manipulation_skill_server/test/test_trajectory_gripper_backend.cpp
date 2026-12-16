@@ -141,6 +141,17 @@ private:
   std::atomic<bool> stopping_{false};
 };
 
+/// Faster than the defaults.
+TrajectoryGripperTiming fast_timing()
+{
+  TrajectoryGripperTiming timing;
+  timing.stall_time = 0.15s;
+  timing.answer_timeout = 2s;
+  timing.timeout_margin = 2s;
+  timing.state_timeout = 0.5s;
+  return timing;
+}
+
 class TrajectoryGripperBackendTest : public ::testing::Test
 {
 protected:
@@ -184,7 +195,7 @@ protected:
   /// Creates the backend and waits for its first gap.
   TrajectoryGripperBackend & backend()
   {
-    backend_ = std::make_unique<TrajectoryGripperBackend>(make_node());
+    backend_ = std::make_unique<TrajectoryGripperBackend>(make_node(), timing_);
     const auto deadline = std::chrono::steady_clock::now() + TIMEOUT;
     while (fake_->publish && !backend_->gap_m() && std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(10ms);
@@ -197,11 +208,8 @@ protected:
   std::map<std::string, rclcpp::ParameterValue> parameters_{
     {"joint_name", rclcpp::ParameterValue(std::string(JOINT))},
     {"speed_mps", rclcpp::ParameterValue(0.1)},
-    {"stall_time_s", rclcpp::ParameterValue(0.15)},
-    {"answer_timeout_s", rclcpp::ParameterValue(2.0)},
-    {"timeout_margin_s", rclcpp::ParameterValue(2.0)},
-    {"state_timeout_s", rclcpp::ParameterValue(0.5)},
   };
+  TrajectoryGripperTiming timing_ = fast_timing();
   rclcpp::Node::SharedPtr gripper_node_;
   std::unique_ptr<FakeGripper> fake_;
   std::vector<rclcpp::Node::SharedPtr> nodes_;
@@ -223,8 +231,8 @@ TEST_F(TrajectoryGripperBackendTest, GapIsUnknownWithoutJointStates)
 {
   fake_->publish = false;
   EXPECT_FALSE(backend().gap_m().has_value());
-  const ClosingResult grip = backend_->close(0.03, 35.0, cancellation_.check());
-  EXPECT_EQ(grip.status, ClosingStatus::Failed);
+  const Outcome grip = backend_->close(0.03, 35.0, cancellation_.check());
+  EXPECT_EQ(grip.code, Outcome::EXECUTION_FAILED);
   EXPECT_EQ(fake_->goals, 0);
 }
 
@@ -248,9 +256,9 @@ TEST_F(TrajectoryGripperBackendTest, GripFailsWhenJointStatesStop)
       std::this_thread::sleep_for(50ms);
       fake_->publish = false;
     });
-  const ClosingResult grip = gripper.close(0.03, 35.0, cancellation_.check());
+  const Outcome grip = gripper.close(0.03, 35.0, cancellation_.check());
   silencer.join();
-  EXPECT_EQ(grip.status, ClosingStatus::Failed) << grip.message;
+  EXPECT_EQ(grip.code, Outcome::EXECUTION_FAILED) << grip.message;
   // The grip was stopped, so the fingers no longer close.
   const double stopped_at = fake_->gap_m.load();
   std::this_thread::sleep_for(100ms);
@@ -260,15 +268,15 @@ TEST_F(TrajectoryGripperBackendTest, GripFailsWhenJointStatesStop)
 TEST_F(TrajectoryGripperBackendTest, GripOnAnObjectHolds)
 {
   fake_->object_m = 0.03;
-  const ClosingResult grip = backend().close(0.03, 35.0, cancellation_.check());
-  EXPECT_EQ(grip.status, ClosingStatus::Holding) << grip.message;
+  const Outcome grip = backend().close(0.03, 35.0, cancellation_.check());
+  EXPECT_EQ(grip.code, Outcome::SUCCESS) << grip.message;
   EXPECT_NE(grip.message.find("30.0 mm"), std::string::npos) << grip.message;
 }
 
 TEST_F(TrajectoryGripperBackendTest, GripOnNothingIsEmpty)
 {
-  const ClosingResult grip = backend().close(0.03, 35.0, cancellation_.check());
-  EXPECT_EQ(grip.status, ClosingStatus::Empty) << grip.message;
+  const Outcome grip = backend().close(0.03, 35.0, cancellation_.check());
+  EXPECT_EQ(grip.code, Outcome::GRIP_FAILED) << grip.message;
   EXPECT_LT(fake_->gap_m.load(), 0.001);
 }
 
@@ -279,9 +287,9 @@ TEST_F(TrajectoryGripperBackendTest, CancelDuringGripStopsTheFingers)
       std::this_thread::sleep_for(100ms);
       cancellation_.requested = true;
     });
-  const ClosingResult grip = gripper.close(0.03, 35.0, cancellation_.check());
+  const Outcome grip = gripper.close(0.03, 35.0, cancellation_.check());
   canceller.join();
-  EXPECT_EQ(grip.status, ClosingStatus::Canceled) << grip.message;
+  EXPECT_EQ(grip.code, Outcome::CANCELED) << grip.message;
   const double stopped_at = fake_->gap_m.load();
   std::this_thread::sleep_for(100ms);
   EXPECT_DOUBLE_EQ(fake_->gap_m.load(), stopped_at);
@@ -291,14 +299,14 @@ TEST_F(TrajectoryGripperBackendTest, CancelDuringGripStopsTheFingers)
 TEST_F(TrajectoryGripperBackendTest, RejectedGripFails)
 {
   fake_->accept = false;
-  EXPECT_EQ(backend().close(0.03, 35.0, cancellation_.check()).status, ClosingStatus::Failed);
+  EXPECT_EQ(backend().close(0.03, 35.0, cancellation_.check()).code, Outcome::EXECUTION_FAILED);
 }
 
 TEST_F(TrajectoryGripperBackendTest, OpenReachesTheTarget)
 {
   fake_->gap_m = 0.01;
-  const ExecutionResult opened = backend().open_to(0.06, cancellation_.check());
-  EXPECT_EQ(opened.status, ExecutionStatus::Succeeded) << opened.message;
+  const Outcome opened = backend().open_to(0.06, cancellation_.check());
+  EXPECT_EQ(opened.code, Outcome::SUCCESS) << opened.message;
   EXPECT_NEAR(fake_->gap_m.load(), 0.06, 1e-9);
 }
 
@@ -306,10 +314,10 @@ TEST_F(TrajectoryGripperBackendTest, OpenAfterAGripReleasesTheObject)
 {
   fake_->object_m = 0.03;
   auto & gripper = backend();
-  ASSERT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).status, ClosingStatus::Holding);
+  ASSERT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).code, Outcome::SUCCESS);
   fake_->object_m = NO_OBJECT;
-  const ExecutionResult opened = gripper.open_to(0.07, cancellation_.check());
-  EXPECT_EQ(opened.status, ExecutionStatus::Succeeded) << opened.message;
+  const Outcome opened = gripper.open_to(0.07, cancellation_.check());
+  EXPECT_EQ(opened.code, Outcome::SUCCESS) << opened.message;
   EXPECT_EQ(fake_->goals, 2);
 }
 
@@ -317,9 +325,9 @@ TEST_F(TrajectoryGripperBackendTest, OpenToTheCurrentGapEndsAGrip)
 {
   fake_->object_m = 0.03;
   auto & gripper = backend();
-  ASSERT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).status, ClosingStatus::Holding);
-  const ExecutionResult opened = gripper.open_to(fake_->gap_m.load(), cancellation_.check());
-  EXPECT_EQ(opened.status, ExecutionStatus::Succeeded) << opened.message;
+  ASSERT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).code, Outcome::SUCCESS);
+  const Outcome opened = gripper.open_to(fake_->gap_m.load(), cancellation_.check());
+  EXPECT_EQ(opened.code, Outcome::SUCCESS) << opened.message;
   fake_->object_m = NO_OBJECT;
   std::this_thread::sleep_for(100ms);
   EXPECT_NEAR(fake_->gap_m.load(), 0.03, 1e-9);
@@ -329,17 +337,17 @@ TEST_F(TrajectoryGripperBackendTest, CancelBeforeSendingMovesNothing)
 {
   auto & gripper = backend();
   cancellation_.requested = true;
-  EXPECT_EQ(gripper.open_to(0.07, cancellation_.check()).status, ExecutionStatus::Canceled);
-  EXPECT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).status, ClosingStatus::Canceled);
+  EXPECT_EQ(gripper.open_to(0.07, cancellation_.check()).code, Outcome::CANCELED);
+  EXPECT_EQ(gripper.close(0.03, 35.0, cancellation_.check()).code, Outcome::CANCELED);
   EXPECT_EQ(fake_->goals, 0);
 }
 
 TEST_F(TrajectoryGripperBackendTest, MissingControllerFails)
 {
   parameters_["action"] = rclcpp::ParameterValue("no_such_controller/follow_joint_trajectory");
-  parameters_["answer_timeout_s"] = rclcpp::ParameterValue(0.3);
-  const ExecutionResult opened = backend().open_to(0.07, cancellation_.check());
-  EXPECT_EQ(opened.status, ExecutionStatus::Failed);
+  timing_.answer_timeout = 0.3s;
+  const Outcome opened = backend().open_to(0.07, cancellation_.check());
+  EXPECT_EQ(opened.code, Outcome::EXECUTION_FAILED);
   EXPECT_NE(opened.message.find("no_such_controller"), std::string::npos) << opened.message;
 }
 

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "manipulation_interfaces/msg/tcp_candidate.hpp"
+#include "manipulation_skill_server/outcome.hpp"
 #include "manipulation_skill_server/polling.hpp"
 
 namespace manipulation_skill_server
@@ -35,21 +36,6 @@ struct PlanResult
   /// Non-null, at most one per candidate, in any order; empty when nothing is reachable.
   std::vector<std::unique_ptr<PlannedMotion>> plans;
   /// Why there is no plan, for people and logs; may be set when there are plans, too.
-  std::string message;
-};
-
-/// @brief How the execution of a motion of the arm or the gripper ended.
-enum class ExecutionStatus
-{
-  Succeeded,  ///< The joints reached the target and are at rest.
-  Canceled,   ///< The caller cancelled; the joints stopped on the way and are at rest.
-  Failed,     ///< The joints or their controller failed; they stopped on the way and are at rest.
-};
-
-/// @brief The end of an execution with a readable cause.
-struct ExecutionResult
-{
-  ExecutionStatus status{ExecutionStatus::Failed};
   std::string message;
 };
 
@@ -85,9 +71,10 @@ public:
   /// Stops the arm when the caller cancels.
   /// @param motion A motion returned by this backend.
   /// @param canceled Polled during execution.
-  /// @return How the execution ended.
+  /// @return `SUCCESS` at the target; `CANCELED` when the caller cancelled and the arm stopped
+  ///   on the way; `EXECUTION_FAILED` when the arm or its controller failed and the arm stopped.
   /// @throws std::runtime_error if the arm is not known to be at rest.
-  virtual ExecutionResult execute(const PlannedMotion & motion, const CancelCheck & canceled) = 0;
+  virtual Outcome execute(const PlannedMotion & motion, const CancelCheck & canceled) = 0;
 };
 
 }  // namespace manipulation_skill_server

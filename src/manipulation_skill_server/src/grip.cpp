@@ -1,10 +1,8 @@
 #include "manipulation_skill_server/grip.hpp"
 
 #include <cmath>
-#include <cstdint>
 #include <optional>
 #include <string>
-#include <utility>
 
 namespace manipulation_skill_server
 {
@@ -12,15 +10,7 @@ namespace manipulation_skill_server
 namespace
 {
 
-using Outcome = manipulation_interfaces::msg::Outcome;
-
-Grip::Result make_result(std::uint8_t code, std::string message)
-{
-  Grip::Result result;
-  result.outcome.code = code;
-  result.outcome.message = std::move(message);
-  return result;
-}
+using Result = Grip::Result;
 
 std::string force_text(double force_n)
 {
@@ -51,36 +41,25 @@ Grip::Result grip(
   const CancelCheck & canceled)
 {
   if (const auto error = find_goal_error(goal, settings)) {
-    return make_result(Outcome::INVALID_GOAL, *error);
+    return make_result<Result>(Outcome::INVALID_GOAL, *error);
   }
   if (canceled()) {
-    return make_result(Outcome::CANCELED, "canceled before the fingers moved");
+    return make_result<Result>(Outcome::CANCELED, "canceled before the fingers moved");
   }
 
   const std::optional<double> gap = gripper.gap_m();
   if (!gap) {
-    return make_result(Outcome::EXECUTION_FAILED, "the gripper state is unknown");
+    return make_result<Result>(Outcome::EXECUTION_FAILED, "the gripper state is unknown");
   }
   if (*gap + settings.gap_tolerance_m < goal.width_m) {
-    return make_result(
+    return make_result<Result>(
       Outcome::GRIP_FAILED, "the fingers at " + gap_text(*gap) +
                               " are narrower than the object width " + gap_text(goal.width_m) +
                               "; open them with Release first");
   }
 
   const double force_n = goal.max_force_n == 0.0 ? settings.default_force_n : goal.max_force_n;
-  const ClosingResult closed = gripper.close(goal.width_m, force_n, canceled);
-  switch (closed.status) {
-    case ClosingStatus::Holding:
-      return make_result(Outcome::SUCCESS, closed.message);
-    case ClosingStatus::Empty:
-      return make_result(Outcome::GRIP_FAILED, closed.message);
-    case ClosingStatus::Canceled:
-      return make_result(Outcome::CANCELED, closed.message);
-    case ClosingStatus::Failed:
-      break;
-  }
-  return make_result(Outcome::EXECUTION_FAILED, closed.message);
+  return make_result<Result>(gripper.close(goal.width_m, force_n, canceled));
 }
 
 }  // namespace manipulation_skill_server

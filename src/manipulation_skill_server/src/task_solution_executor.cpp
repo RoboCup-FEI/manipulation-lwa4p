@@ -17,6 +17,9 @@ namespace
 
 using Clock = std::chrono::steady_clock;
 
+// Without ExecuteTaskSolutionCapability, move_group has no such action.
+constexpr char SERVER_NAME[] = "the execute_task_solution action of move_group";
+
 Clock::duration to_clock(std::chrono::duration<double> duration)
 {
   return std::chrono::duration_cast<Clock::duration>(duration);
@@ -44,53 +47,45 @@ TaskSolutionExecutor::TaskSolutionExecutor(rclcpp::Node::SharedPtr node, Executi
 {
 }
 
-ExecutionResult TaskSolutionExecutor::execute(
+Outcome TaskSolutionExecutor::execute(
   const moveit_task_constructor_msgs::msg::Solution & solution, const CancelCheck & canceled)
 {
   ExecuteTaskSolution::Goal goal;
   goal.solution = solution;
-  const SentGoal<ExecuteTaskSolution> sent =
-    send_goal(*client_, goal, to_clock(timeouts_.answer), canceled, "move_group");
-  switch (sent.status) {
-    case SendStatus::Sent:
-      break;
-    case SendStatus::Canceled:
-      return {ExecutionStatus::Canceled, "canceled before the motion started"};
-    case SendStatus::NoServer:
-      return {
-        ExecutionStatus::Failed,
-        "move_group has no execute_task_solution action; it needs "
-        "move_group/ExecuteTaskSolutionCapability"};
-    case SendStatus::Rejected:
-      return {ExecutionStatus::Failed, "move_group rejected the motion"};
+  Outcome failure;
+  const auto handle =
+    send_goal(*client_, goal, to_clock(timeouts_.answer), canceled, SERVER_NAME, failure);
+  if (!handle) {
+    return failure;
   }
-  return wait_for_result(sent.handle, planned_duration_of(solution), canceled);
+  return wait_for_result(handle, planned_duration_of(solution), canceled);
 }
 
-ExecutionResult TaskSolutionExecutor::wait_for_result(
+Outcome TaskSolutionExecutor::wait_for_result(
   const GoalHandle::SharedPtr & goal_handle, std::chrono::duration<double> planned_duration,
   const CancelCheck & canceled)
 {
   const WaitedGoal<ExecuteTaskSolution> waited = wait_for_goal(
     *client_, goal_handle, node_->get_node_base_interface()->get_context(),
     Clock::now() + to_clock(planned_duration + timeouts_.margin), to_clock(timeouts_.answer),
-    canceled, "move_group");
+    canceled, SERVER_NAME);
 
   // A motion that ended at its target counts, even if a stop was requested meanwhile.
   if (waited.result.code == rclcpp_action::ResultCode::SUCCEEDED) {
-    return {ExecutionStatus::Succeeded, ""};
+    return make_outcome(Outcome::SUCCESS, "");
   }
   if (waited.timed_out) {
-    return {ExecutionStatus::Failed, "move_group did not finish the motion in time; stopped it"};
+    return make_outcome(
+      Outcome::EXECUTION_FAILED, "move_group did not finish the motion in time; stopped it");
   }
   const std::string code_text =
     waited.result.result ? moveit::core::errorCodeToString(
                              moveit::core::MoveItErrorCode(waited.result.result->error_code)) :
     "no result";
   if (waited.stop_requested) {
-    return {ExecutionStatus::Canceled, "stopped on a cancel request (" + code_text + ")"};
+    return make_outcome(Outcome::CANCELED, "stopped on a cancel request (" + code_text + ")");
   }
-  return {ExecutionStatus::Failed, "move_group aborted the motion: " + code_text};
+  return make_outcome(Outcome::EXECUTION_FAILED, "move_group aborted the motion: " + code_text);
 }
 
 }  // namespace manipulation_skill_server

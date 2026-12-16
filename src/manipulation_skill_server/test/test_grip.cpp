@@ -12,8 +12,6 @@ namespace manipulation_skill_server::test
 namespace
 {
 
-using Outcome = manipulation_interfaces::msg::Outcome;
-
 constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 constexpr double INF_VALUE = std::numeric_limits<double>::infinity();
 
@@ -65,16 +63,12 @@ TEST_F(GripTest, ForceAtTheRangeLimitsIsValid)
   EXPECT_EQ(run(0.03, 80.0).outcome.code, Outcome::SUCCESS);
 }
 
-TEST_F(GripTest, MapsEveryClosingStatus)
+TEST_F(GripTest, ReturnsTheOutcomeOfTheGripper)
 {
-  gripper_.grip_result = {ClosingStatus::Empty, "closed on nothing"};
-  EXPECT_EQ(run(0.03).outcome.code, Outcome::GRIP_FAILED);
-  gripper_.grip_result = {ClosingStatus::Canceled, "stopped"};
-  EXPECT_EQ(run(0.03).outcome.code, Outcome::CANCELED);
-  gripper_.grip_result = {ClosingStatus::Failed, "timeout"};
-  const Grip::Result failed = run(0.03);
-  EXPECT_EQ(failed.outcome.code, Outcome::EXECUTION_FAILED);
-  EXPECT_EQ(failed.outcome.message, "timeout");
+  gripper_.grip_result = make_outcome(Outcome::GRIP_FAILED, "closed on nothing");
+  const Grip::Result empty = run(0.03);
+  EXPECT_EQ(empty.outcome.code, Outcome::GRIP_FAILED);
+  EXPECT_EQ(empty.outcome.message, "closed on nothing");
 }
 
 TEST_F(GripTest, RejectsInvalidWidths)
@@ -132,7 +126,7 @@ TEST_F(GripTest, PassesTheCancelCheckToTheBackend)
       cancel_.requested = true;
       saw_cancel = canceled();
     };
-  gripper_.grip_result = {ClosingStatus::Canceled, "stopped"};
+  gripper_.grip_result = make_outcome(Outcome::CANCELED, "stopped");
   EXPECT_EQ(run(0.03).outcome.code, Outcome::CANCELED);
   EXPECT_TRUE(saw_cancel);
 }

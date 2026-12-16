@@ -1,29 +1,12 @@
 #pragma once
 
 #include <optional>
-#include <string>
 
-#include "manipulation_skill_server/motion_backend.hpp"
+#include "manipulation_skill_server/outcome.hpp"
 #include "manipulation_skill_server/polling.hpp"
 
 namespace manipulation_skill_server
 {
-
-/// @brief How closing the fingers on an object ended; `grip()` maps it to an outcome.
-enum class ClosingStatus
-{
-  Holding,   ///< The fingers stopped on an object and keep pressing it.
-  Empty,     ///< The fingers closed without stopping on an object.
-  Canceled,  ///< The caller cancelled; the fingers stopped where they were.
-  Failed,    ///< The gripper reported an error or did not finish in time; the fingers stopped.
-};
-
-/// @brief The end of a closing motion with a readable cause.
-struct ClosingResult
-{
-  ClosingStatus status{ClosingStatus::Failed};
-  std::string message;
-};
 
 /// @brief Moves the fingers of a parallel gripper; implemented per gripper and simulator.
 ///
@@ -39,15 +22,16 @@ public:
 
   /// @brief Closes the fingers on an object and waits until they stop.
   ///
-  /// After `Holding` the fingers keep pressing until the next command to the gripper.
+  /// After `SUCCESS` the fingers keep pressing until the next command to the gripper.
   /// @param object_width_m The expected object width; a gripper that grasps by nominal width
   ///   needs it.
   /// @param force_n The gripping force within the gripper's range.
   /// @param canceled Polled while the fingers move.
-  /// @return How the grip ended.
+  /// @return `SUCCESS` when the fingers stopped on an object; `GRIP_FAILED` when they closed
+  ///   without one; `CANCELED` when the caller cancelled and the fingers stopped where they were;
+  ///   `EXECUTION_FAILED` when the gripper failed or did not finish in time and was stopped.
   /// @throws std::runtime_error if the fingers are not known to have stopped.
-  virtual ClosingResult close(
-    double object_width_m, double force_n, const CancelCheck & canceled) = 0;
+  virtual Outcome close(double object_width_m, double force_n, const CancelCheck & canceled) = 0;
 
   /// @brief Opens the fingers to a gap at least as wide as the current one and waits until they
   /// stop.
@@ -55,9 +39,9 @@ public:
   /// It ends a grip that keeps pressing an object, also when the gap is the current one.
   /// @param gap_m The target gap.
   /// @param canceled Polled while the fingers move.
-  /// @return How the motion ended.
+  /// @return `SUCCESS`, `CANCELED` or `EXECUTION_FAILED`, as `MotionBackend::execute()`.
   /// @throws std::runtime_error if the fingers are not known to have stopped.
-  virtual ExecutionResult open_to(double gap_m, const CancelCheck & canceled) = 0;
+  virtual Outcome open_to(double gap_m, const CancelCheck & canceled) = 0;
 };
 
 }  // namespace manipulation_skill_server

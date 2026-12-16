@@ -42,22 +42,22 @@ public:
 
   /// @brief Sends a solution to `move_group` and waits until the arm is at rest.
   ///
-  /// A cancel request before the solution is sent ends with `Canceled` and no motion; a later
+  /// A cancel request before the solution is sent ends with `CANCELED` and no motion; a later
   /// one stops the arm. A motion that exceeds its planned duration plus the margin is stopped
-  /// and ends with `Failed`.
+  /// and ends with `EXECUTION_FAILED`.
   /// @param solution The solution of an MTC task.
   /// @param canceled Polled while waiting.
-  /// @return How the execution ended.
+  /// @return `SUCCESS`, `CANCELED` or `EXECUTION_FAILED`, as `MotionBackend::execute()`.
   /// @throws std::runtime_error if `move_group` does not answer the goal, does not stop the
   ///   arm after a cancel request, or ROS shuts down during the motion: the arm may still move.
-  ExecutionResult execute(
+  Outcome execute(
     const moveit_task_constructor_msgs::msg::Solution & solution, const CancelCheck & canceled);
 
 private:
   using ExecuteTaskSolution = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
   using GoalHandle = rclcpp_action::ClientGoalHandle<ExecuteTaskSolution>;
 
-  ExecutionResult wait_for_result(
+  Outcome wait_for_result(
     const GoalHandle::SharedPtr & goal_handle, std::chrono::duration<double> planned_duration,
     const CancelCheck & canceled);
 

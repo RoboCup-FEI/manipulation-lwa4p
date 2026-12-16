@@ -27,7 +27,6 @@ using GoToPosition = manipulation_interfaces::action::GoToPosition;
 using Grip = manipulation_interfaces::action::Grip;
 using Release = manipulation_interfaces::action::Release;
 using ClientGoalHandle = rclcpp_action::ClientGoalHandle<GoToPosition>;
-using OutcomeMsg = manipulation_interfaces::msg::Outcome;
 
 constexpr std::chrono::seconds TIMEOUT{10};
 
@@ -221,7 +220,7 @@ TEST_F(SkillServerTest, NamedTargetSucceedsWithJointsAndBudgetFromParameters)
   const FinishedGoal finished = send_and_wait(named_goal("home"));
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::SUCCEEDED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::SUCCESS);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::SUCCESS);
   EXPECT_TRUE(finished.result.selected_candidate_id.empty());
   const JointTarget expected{{"joint_a", 0.0}, {"joint_b", 0.5}};
   EXPECT_EQ(backend_->planned_joints, expected);
@@ -252,7 +251,7 @@ TEST_F(SkillServerTest, InvalidGoalIsAbortedWithInvalidGoal)
   const FinishedGoal finished = send_and_wait(GoToPosition::Goal{});
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::INVALID_GOAL);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::INVALID_GOAL);
   EXPECT_EQ(backend_->plan_calls, 0);
 }
 
@@ -266,7 +265,7 @@ TEST_F(SkillServerTest, UnknownProfileIsAbortedWithInvalidGoal)
   const FinishedGoal finished = send_and_wait(goal);
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::INVALID_GOAL);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::INVALID_GOAL);
 }
 
 TEST_F(SkillServerTest, GoalWhileBusyIsAbortedWithBusyAndFirstGoalSucceeds)
@@ -287,9 +286,9 @@ TEST_F(SkillServerTest, GoalWhileBusyIsAbortedWithBusyAndFirstGoalSucceeds)
   const FinishedGoal first_finished = wait_for_result(first);
 
   EXPECT_EQ(second.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(second.result.outcome.code, OutcomeMsg::BUSY);
+  EXPECT_EQ(second.result.outcome.code, Outcome::BUSY);
   EXPECT_EQ(first_finished.status, rclcpp_action::ResultCode::SUCCEEDED);
-  EXPECT_EQ(first_finished.result.outcome.code, OutcomeMsg::SUCCESS);
+  EXPECT_EQ(first_finished.result.outcome.code, Outcome::SUCCESS);
 }
 
 TEST_F(SkillServerTest, CanceledGoalEndsWithCanceledStatus)
@@ -303,7 +302,7 @@ TEST_F(SkillServerTest, CanceledGoalEndsWithCanceledStatus)
       while (!canceled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
-      backend_->execution_result = {ExecutionStatus::Canceled, "stopped on request"};
+      backend_->execution_result = make_outcome(Outcome::CANCELED, "stopped on request");
     };
 
   const auto handle = send(named_goal("home"));
@@ -313,7 +312,7 @@ TEST_F(SkillServerTest, CanceledGoalEndsWithCanceledStatus)
   const FinishedGoal finished = wait_for_result(handle);
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::CANCELED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::CANCELED);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::CANCELED);
   EXPECT_EQ(finished.result.outcome.message, "stopped on request");
 }
 
@@ -329,7 +328,7 @@ TEST_F(SkillServerTest, ServerShutdownCancelsRunningGoal)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
       saw_cancel->store(canceled());
-      backend_->execution_result = {ExecutionStatus::Canceled, "stopped on shutdown"};
+      backend_->execution_result = make_outcome(Outcome::CANCELED, "stopped on shutdown");
     };
   send(named_goal("home"));
   ASSERT_EQ(started.get_future().wait_for(TIMEOUT), std::future_status::ready);
@@ -347,12 +346,12 @@ TEST_F(SkillServerTest, CanceledOutcomeWithoutCancelRequestIsAborted)
 {
   // ROS allows the CANCELED status only after a cancel request.
   start();
-  backend_->execution_result = {ExecutionStatus::Canceled, "stopped by someone else"};
+  backend_->execution_result = make_outcome(Outcome::CANCELED, "stopped by someone else");
 
   const FinishedGoal finished = send_and_wait(named_goal("home"));
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::CANCELED);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::CANCELED);
 }
 
 TEST_F(SkillServerTest, BackendExceptionAbortsWithInternalErrorAndLaterGoalsToo)
@@ -366,9 +365,9 @@ TEST_F(SkillServerTest, BackendExceptionAbortsWithInternalErrorAndLaterGoalsToo)
   const FinishedGoal later = send_and_wait(named_goal("home"));
 
   EXPECT_EQ(failed.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(failed.result.outcome.code, OutcomeMsg::INTERNAL_ERROR);
+  EXPECT_EQ(failed.result.outcome.code, Outcome::INTERNAL_ERROR);
   EXPECT_EQ(later.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(later.result.outcome.code, OutcomeMsg::INTERNAL_ERROR);
+  EXPECT_EQ(later.result.outcome.code, Outcome::INTERNAL_ERROR);
 }
 
 TEST_F(SkillServerTest, ReadsParametersDeclaredFromOverrides)
@@ -394,7 +393,7 @@ TEST_F(SkillServerTest, DefaultsWithoutOptionalParameters)
 
   EXPECT_EQ(candidate.status, rclcpp_action::ResultCode::SUCCEEDED);
   EXPECT_DOUBLE_EQ(backend_->planned_budget.count(), 5.0);
-  EXPECT_EQ(named.result.outcome.code, OutcomeMsg::INVALID_GOAL);
+  EXPECT_EQ(named.result.outcome.code, Outcome::INVALID_GOAL);
 }
 
 class SkillServerParameterTest : public SkillServerTest
@@ -470,7 +469,7 @@ TEST_F(SkillServerTest, GripSucceedsWithTheDefaultForceFromParameters)
   const Finished<Grip> finished = grip(0.03);
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::SUCCEEDED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::SUCCESS);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::SUCCESS);
   EXPECT_DOUBLE_EQ(gripper_->closed_width_m, 0.03);
   EXPECT_DOUBLE_EQ(gripper_->closed_force_n, 35.0);
 }
@@ -478,12 +477,12 @@ TEST_F(SkillServerTest, GripSucceedsWithTheDefaultForceFromParameters)
 TEST_F(SkillServerTest, GripOnNothingIsAbortedWithGripFailed)
 {
   start();
-  gripper_->grip_result = {ClosingStatus::Empty, "closed to 0.0 mm"};
+  gripper_->grip_result = make_outcome(Outcome::GRIP_FAILED, "closed to 0.0 mm");
 
   const Finished<Grip> finished = grip(0.03);
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::ABORTED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::GRIP_FAILED);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::GRIP_FAILED);
   EXPECT_EQ(finished.result.outcome.message, "closed to 0.0 mm");
 }
 
@@ -493,7 +492,7 @@ TEST_F(SkillServerTest, GripForceOutsideTheConfiguredRangeIsInvalid)
 
   const Finished<Grip> finished = grip(0.03, 90.0);
 
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::INVALID_GOAL);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::INVALID_GOAL);
   EXPECT_EQ(gripper_->close_calls, 0);
 }
 
@@ -538,10 +537,10 @@ TEST_F(SkillServerTest, GripWhileTheArmMovesIsBusy)
   gate.set_value();
   const FinishedGoal motion_finished = wait_for_result(motion);
 
-  EXPECT_EQ(busy_grip.result.outcome.code, OutcomeMsg::BUSY);
-  EXPECT_EQ(busy_release.result.outcome.code, OutcomeMsg::BUSY);
+  EXPECT_EQ(busy_grip.result.outcome.code, Outcome::BUSY);
+  EXPECT_EQ(busy_release.result.outcome.code, Outcome::BUSY);
   EXPECT_EQ(gripper_->close_calls, 0);
-  EXPECT_EQ(motion_finished.result.outcome.code, OutcomeMsg::SUCCESS);
+  EXPECT_EQ(motion_finished.result.outcome.code, Outcome::SUCCESS);
 }
 
 TEST_F(SkillServerTest, CanceledGripEndsWithCanceledStatus)
@@ -554,7 +553,7 @@ TEST_F(SkillServerTest, CanceledGripEndsWithCanceledStatus)
       while (!canceled() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
-      gripper_->grip_result = {ClosingStatus::Canceled, "fingers stopped"};
+      gripper_->grip_result = make_outcome(Outcome::CANCELED, "fingers stopped");
     };
   Grip::Goal goal;
   goal.width_m = 0.03;
@@ -566,7 +565,7 @@ TEST_F(SkillServerTest, CanceledGripEndsWithCanceledStatus)
   const Finished<Grip> finished = wait_with<Grip>(grip_client_, handle);
 
   EXPECT_EQ(finished.status, rclcpp_action::ResultCode::CANCELED);
-  EXPECT_EQ(finished.result.outcome.code, OutcomeMsg::CANCELED);
+  EXPECT_EQ(finished.result.outcome.code, Outcome::CANCELED);
 }
 
 }  // namespace

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <future>
 #include <memory>
 #include <stdexcept>
@@ -26,7 +27,6 @@ using Clock = std::chrono::steady_clock;
 
 // Even a tiny gap change gets a short ramp instead of a step command.
 constexpr std::chrono::duration<double> MIN_TRAVEL_TIME{0.1};
-constexpr char SERVER_NAME[] = "the gripper controller";
 
 Clock::duration to_clock(std::chrono::duration<double> duration)
 {
@@ -52,12 +52,6 @@ double positive_parameter(rclcpp::Node & node, const std::string & name, double 
   return value;
 }
 
-std::chrono::duration<double> seconds_parameter(
-  rclcpp::Node & node, const std::string & name, double default_s)
-{
-  return std::chrono::duration<double>(positive_parameter(node, name, default_s));
-}
-
 std::string result_text(const control_msgs::action::FollowJointTrajectory::Result::SharedPtr & r)
 {
   if (!r) {
@@ -69,27 +63,23 @@ std::string result_text(const control_msgs::action::FollowJointTrajectory::Resul
 
 }  // namespace
 
-TrajectoryGripperBackend::TrajectoryGripperBackend(rclcpp::Node::SharedPtr node)
+TrajectoryGripperBackend::TrajectoryGripperBackend(
+  rclcpp::Node::SharedPtr node, TrajectoryGripperTiming timing)
 : node_(std::move(node)),
   joint_name_(required_parameter<std::string>(*node_, "trajectory_gripper.joint_name")),
-  action_(non_empty_parameter(
-      *node_, "trajectory_gripper.action", "gripper_controller/follow_joint_trajectory")),
   speed_mps_(positive_parameter(*node_, "trajectory_gripper.speed_mps", 0.05)),
   empty_gap_m_(positive_parameter(*node_, "trajectory_gripper.empty_gap_m", 0.003)),
-  stall_time_(seconds_parameter(*node_, "trajectory_gripper.stall_time_s", 0.3)),
-  stall_distance_m_(positive_parameter(*node_, "trajectory_gripper.stall_distance_m", 0.0005)),
-  hold_(seconds_parameter(*node_, "trajectory_gripper.hold_s", 3600.0)),
-  answer_timeout_(seconds_parameter(*node_, "trajectory_gripper.answer_timeout_s", 5.0)),
-  timeout_margin_(seconds_parameter(*node_, "trajectory_gripper.timeout_margin_s", 5.0)),
-  state_timeout_(seconds_parameter(*node_, "trajectory_gripper.state_timeout_s", 1.0))
+  timing_(timing)
 {
   if (joint_name_.empty()) {
     throw std::invalid_argument("trajectory_gripper.joint_name must not be empty");
   }
-  client_ = rclcpp_action::create_client<FollowJointTrajectory>(node_, action_);
+  const std::string action = non_empty_parameter(
+    *node_, "trajectory_gripper.action", "gripper_controller/follow_joint_trajectory");
+  server_name_ = "the gripper action " + action;
+  client_ = rclcpp_action::create_client<FollowJointTrajectory>(node_, action);
   joint_states_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-    non_empty_parameter(*node_, "trajectory_gripper.joint_states_topic", "joint_states"),
-    rclcpp::QoS(10),
+    "joint_states", rclcpp::QoS(10),
     [this](const sensor_msgs::msg::JointState & message) {on_joint_state(message);});
 }
 
@@ -105,7 +95,9 @@ std::optional<double> TrajectoryGripperBackend::gap_m()
 std::optional<TrajectoryGripperBackend::GapSample> TrajectoryGripperBackend::fresh_sample()
 {
   std::lock_guard<std::mutex> lock(state_mutex_);
-  if (!latest_sample_ || Clock::now() - latest_sample_->received > to_clock(state_timeout_)) {
+  if (
+    !latest_sample_ || Clock::now() - latest_sample_->received > to_clock(timing_.state_timeout))
+  {
     return std::nullopt;
   }
   return latest_sample_;
@@ -133,44 +125,38 @@ void TrajectoryGripperBackend::on_joint_state(const sensor_msgs::msg::JointState
   latest_sample_ = GapSample{gap, Clock::now()};
 }
 
-ClosingResult TrajectoryGripperBackend::close(
+Outcome TrajectoryGripperBackend::close(
   double object_width_m, double force_n, const CancelCheck & canceled)
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
-    return {ClosingStatus::Failed, "no current gap of " + joint_name_};
+    return make_outcome(Outcome::EXECUTION_FAILED, "no current gap of " + joint_name_);
   }
   RCLCPP_INFO(
     node_->get_logger(),
     "grip: this gripper sets no force; %.0f N is not applied, the finger drive decides", force_n);
 
   const auto closing_time = travel_time(*start_gap, 0.0);
-  const SentGoal<FollowJointTrajectory> sent = send_goal(
-    *client_, make_goal({{0.0, closing_time}, {0.0, closing_time + hold_}}),
-    to_clock(answer_timeout_), canceled, SERVER_NAME);
-  switch (sent.status) {
-    case SendStatus::Sent:
-      return wait_until_fingers_stop(sent.handle, object_width_m, closing_time, canceled);
-    case SendStatus::Canceled:
-      return {ClosingStatus::Canceled, "canceled before the fingers moved"};
-    case SendStatus::NoServer:
-      return {ClosingStatus::Failed, "no gripper action " + action_};
-    case SendStatus::Rejected:
-      return {ClosingStatus::Failed, "the gripper controller rejected the grip"};
+  Outcome failure;
+  const auto handle = send_goal(
+    *client_, make_goal({{0.0, closing_time}, {0.0, closing_time + timing_.hold}}),
+    to_clock(timing_.answer_timeout), canceled, server_name_, failure);
+  if (!handle) {
+    return failure;
   }
-  return {ClosingStatus::Failed, "unknown send status"};
+  return wait_until_fingers_stop(handle, object_width_m, closing_time, canceled);
 }
 
-ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
+Outcome TrajectoryGripperBackend::wait_until_fingers_stop(
   const GoalHandle::SharedPtr & handle, double object_width_m,
   std::chrono::duration<double> closing_time, const CancelCheck & canceled)
 {
   auto result_future = client_->async_get_result(handle);
   const auto context = node_->get_node_base_interface()->get_context();
   const auto sent_time = Clock::now();
-  const auto deadline = sent_time + to_clock(closing_time + timeout_margin_);
-  // The fingers count as stopped once the gaps that arrived during stall_time_ after this one
-  // stay within stall_distance_m_ of it. Gaps from before the command or repeated reads of one
+  const auto deadline = sent_time + to_clock(closing_time + timing_.timeout_margin);
+  // The fingers count as stopped once the gaps that arrived during the stall time after this
+  // one stay within the stall distance of it. Gaps from before the command or repeated reads of one
   // old gap prove nothing.
   std::optional<GapSample> anchor;
   while (result_future.wait_for(POLL_PERIOD) != std::future_status::ready) {
@@ -178,87 +164,83 @@ ClosingResult TrajectoryGripperBackend::wait_until_fingers_stop(
       throw std::runtime_error("ROS shut down during a grip; the fingers may still move");
     }
     if (canceled()) {
-      return stop_closing(handle, result_future, ClosingStatus::Canceled, "fingers stopped");
+      return stop_closing(handle, result_future, Outcome::CANCELED, "fingers stopped");
     }
     const std::optional<GapSample> sample = fresh_sample();
     if (!sample) {
       return stop_closing(
-        handle, result_future, ClosingStatus::Failed, "lost the gap of " + joint_name_);
+        handle, result_future, Outcome::EXECUTION_FAILED, "lost the gap of " + joint_name_);
     }
     const double gap = sample->gap_m;
     if (Clock::now() > deadline) {
       return stop_closing(
-        handle, result_future, ClosingStatus::Failed,
+        handle, result_future, Outcome::EXECUTION_FAILED,
         "the fingers did not stop in time; stopped them at " + gap_text(gap));
     }
     if (sample->received < sent_time) {
       continue;
     }
-    if (!anchor || std::abs(gap - anchor->gap_m) > stall_distance_m_) {
+    if (!anchor || std::abs(gap - anchor->gap_m) > timing_.stall_distance_m) {
       anchor = sample;
-    } else if (sample->received - anchor->received >= to_clock(stall_time_)) {
+    } else if (sample->received - anchor->received >= to_clock(timing_.stall_time)) {
       // The goal stays active: the fingers keep pressing until the next gripper command.
       if (gap > empty_gap_m_) {
-        return {
-          ClosingStatus::Holding,
-          "holding at " + gap_text(gap) + ", expected " + gap_text(object_width_m)};
+        return make_outcome(
+          Outcome::SUCCESS,
+          "holding at " + gap_text(gap) + ", expected " + gap_text(object_width_m));
       }
-      return {ClosingStatus::Empty, "closed to " + gap_text(gap) + " without an object"};
+      return make_outcome(
+        Outcome::GRIP_FAILED, "closed to " + gap_text(gap) + " without an object");
     }
   }
-  return {
-    ClosingStatus::Failed,
-    "the gripper controller ended the grip: " + result_text(result_future.get().result)};
+  return make_outcome(
+    Outcome::EXECUTION_FAILED,
+    "the gripper controller ended the grip: " + result_text(result_future.get().result));
 }
 
-ClosingResult TrajectoryGripperBackend::stop_closing(
+Outcome TrajectoryGripperBackend::stop_closing(
   const GoalHandle::SharedPtr & handle,
-  std::shared_future<GoalHandle::WrappedResult> & result_future, ClosingStatus status,
+  std::shared_future<GoalHandle::WrappedResult> & result_future, std::uint8_t code,
   const std::string & message)
 {
   cancel_and_wait(
     *client_, handle, result_future, node_->get_node_base_interface()->get_context(),
-    to_clock(answer_timeout_), SERVER_NAME);
-  return {status, message};
+    to_clock(timing_.answer_timeout), server_name_);
+  return make_outcome(code, message);
 }
 
-ExecutionResult TrajectoryGripperBackend::open_to(double target_gap_m, const CancelCheck & canceled)
+Outcome TrajectoryGripperBackend::open_to(double target_gap_m, const CancelCheck & canceled)
 {
   const std::optional<double> start_gap = gap_m();
   if (!start_gap) {
-    return {ExecutionStatus::Failed, "no current gap of " + joint_name_};
+    return make_outcome(Outcome::EXECUTION_FAILED, "no current gap of " + joint_name_);
   }
   const auto opening_time = travel_time(*start_gap, target_gap_m);
-  const SentGoal<FollowJointTrajectory> sent = send_goal(
-    *client_, make_goal({{target_gap_m, opening_time}}), to_clock(answer_timeout_), canceled,
-    SERVER_NAME);
-  switch (sent.status) {
-    case SendStatus::Sent:
-      break;
-    case SendStatus::Canceled:
-      return {ExecutionStatus::Canceled, "canceled before the fingers moved"};
-    case SendStatus::NoServer:
-      return {ExecutionStatus::Failed, "no gripper action " + action_};
-    case SendStatus::Rejected:
-      return {ExecutionStatus::Failed, "the gripper controller rejected the motion"};
+  Outcome failure;
+  const auto handle = send_goal(
+    *client_, make_goal({{target_gap_m, opening_time}}), to_clock(timing_.answer_timeout), canceled,
+    server_name_, failure);
+  if (!handle) {
+    return failure;
   }
 
   const WaitedGoal<FollowJointTrajectory> waited = wait_for_goal(
-    *client_, sent.handle, node_->get_node_base_interface()->get_context(),
-    Clock::now() + to_clock(opening_time + timeout_margin_), to_clock(answer_timeout_), canceled,
-    SERVER_NAME);
+    *client_, handle, node_->get_node_base_interface()->get_context(),
+    Clock::now() + to_clock(opening_time + timing_.timeout_margin),
+    to_clock(timing_.answer_timeout), canceled, server_name_);
   if (waited.result.code == rclcpp_action::ResultCode::SUCCEEDED) {
-    return {ExecutionStatus::Succeeded, "opened to " + gap_text(target_gap_m)};
+    return make_outcome(Outcome::SUCCESS, "opened to " + gap_text(target_gap_m));
   }
   if (waited.timed_out) {
-    return {ExecutionStatus::Failed, "the fingers did not open in time; stopped them"};
+    return make_outcome(
+      Outcome::EXECUTION_FAILED, "the fingers did not open in time; stopped them");
   }
   if (waited.stop_requested) {
-    return {ExecutionStatus::Canceled, "fingers stopped"};
+    return make_outcome(Outcome::CANCELED, "fingers stopped");
   }
-  return {
-    ExecutionStatus::Failed,
-    "the gripper controller aborted the motion: " + result_text(waited.result.result)};
+  return make_outcome(
+    Outcome::EXECUTION_FAILED,
+    "the gripper controller aborted the motion: " + result_text(waited.result.result));
 }
 
 TrajectoryGripperBackend::FollowJointTrajectory::Goal TrajectoryGripperBackend::make_goal(

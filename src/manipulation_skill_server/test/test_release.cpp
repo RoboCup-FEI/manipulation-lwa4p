@@ -11,8 +11,6 @@ namespace manipulation_skill_server::test
 namespace
 {
 
-using Outcome = manipulation_interfaces::msg::Outcome;
-
 constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 constexpr double INF_VALUE = std::numeric_limits<double>::infinity();
 
@@ -69,21 +67,19 @@ TEST_F(ReleaseTest, FingersWithinToleranceStayWhereTheyAre)
 TEST_F(ReleaseTest, AlreadyOpenFingersThatDoNotStopFail)
 {
   gripper_.gap = 0.07;
-  gripper_.open_result = {ExecutionStatus::Failed, "aborted"};
+  gripper_.open_result = make_outcome(Outcome::EXECUTION_FAILED, "aborted");
   const Release::Result result = run(0.05);
   EXPECT_EQ(result.outcome.code, Outcome::EXECUTION_FAILED);
   EXPECT_EQ(result.outcome.message, "aborted");
 }
 
-TEST_F(ReleaseTest, MapsEveryExecutionStatus)
+TEST_F(ReleaseTest, ReturnsTheOutcomeOfTheGripper)
 {
   gripper_.gap = 0.0;
-  gripper_.open_result = {ExecutionStatus::Canceled, "stopped"};
-  EXPECT_EQ(run(0.05).outcome.code, Outcome::CANCELED);
-  gripper_.open_result = {ExecutionStatus::Failed, "aborted"};
-  const Release::Result failed = run(0.05);
-  EXPECT_EQ(failed.outcome.code, Outcome::EXECUTION_FAILED);
-  EXPECT_EQ(failed.outcome.message, "aborted");
+  gripper_.open_result = make_outcome(Outcome::CANCELED, "stopped");
+  const Release::Result canceled = run(0.05);
+  EXPECT_EQ(canceled.outcome.code, Outcome::CANCELED);
+  EXPECT_EQ(canceled.outcome.message, "stopped");
 }
 
 TEST_F(ReleaseTest, RejectsInvalidWidths)

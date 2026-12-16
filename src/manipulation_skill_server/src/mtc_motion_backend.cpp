@@ -503,8 +503,7 @@ PlanResult MtcMotionBackend::plan(
   return result;
 }
 
-ExecutionResult MtcMotionBackend::execute(
-  const PlannedMotion & motion, const CancelCheck & canceled)
+Outcome MtcMotionBackend::execute(const PlannedMotion & motion, const CancelCheck & canceled)
 {
   return executor_.execute(dynamic_cast<const MtcPlannedMotion &>(motion).solution, canceled);
 }

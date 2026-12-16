@@ -3,13 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace manipulation_skill_server
@@ -19,7 +17,7 @@ namespace
 {
 
 using Goal = GoToPosition::Goal;
-using Outcome = manipulation_interfaces::msg::Outcome;
+using Result = GoToPosition::Result;
 using Quaternion = geometry_msgs::msg::Quaternion;
 
 // Accepts quaternions computed in single precision; they are normalized afterwards.
@@ -37,14 +35,6 @@ void normalize(Quaternion & q)
   q.y /= length;
   q.z /= length;
   q.w /= length;
-}
-
-GoToPosition::Result make_result(std::uint8_t code, std::string message)
-{
-  GoToPosition::Result result;
-  result.outcome.code = code;
-  result.outcome.message = std::move(message);
-  return result;
 }
 
 std::optional<std::string> find_candidate_error(const TcpCandidate & candidate, std::size_t index)
@@ -148,7 +138,7 @@ GoToPosition::Result go_to_position(
   const GoToPositionSettings & settings, const CancelCheck & canceled)
 {
   if (const auto error = find_goal_error(goal, named_poses)) {
-    return make_result(Outcome::INVALID_GOAL, *error);
+    return make_result<Result>(Outcome::INVALID_GOAL, *error);
   }
 
   PlanResult planned;
@@ -165,10 +155,10 @@ GoToPosition::Result go_to_position(
 
   // Checked first: a backend that stopped planning on cancellation may return no plan.
   if (canceled()) {
-    return make_result(Outcome::CANCELED, "canceled before the motion started");
+    return make_result<Result>(Outcome::CANCELED, "canceled before the motion started");
   }
   if (planned.plans.empty()) {
-    return make_result(
+    return make_result<Result>(
       Outcome::PLANNING_FAILED, planned.message.empty() ? "no feasible plan" : planned.message);
   }
 
@@ -183,19 +173,7 @@ GoToPosition::Result go_to_position(
     }
   }
 
-  const ExecutionResult executed = motion.execute(*best, canceled);
-  GoToPosition::Result result;
-  switch (executed.status) {
-    case ExecutionStatus::Succeeded:
-      result = make_result(Outcome::SUCCESS, executed.message);
-      break;
-    case ExecutionStatus::Canceled:
-      result = make_result(Outcome::CANCELED, executed.message);
-      break;
-    case ExecutionStatus::Failed:
-      result = make_result(Outcome::EXECUTION_FAILED, executed.message);
-      break;
-  }
+  auto result = make_result<Result>(motion.execute(*best, canceled));
   result.selected_candidate_id = best->candidate_id;
   return result;
 }

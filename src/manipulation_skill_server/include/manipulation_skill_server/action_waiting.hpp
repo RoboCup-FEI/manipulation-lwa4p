@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "manipulation_skill_server/outcome.hpp"
 #include "manipulation_skill_server/polling.hpp"
 #include "rclcpp/context.hpp"
 #include "rclcpp/utilities.hpp"
@@ -15,24 +16,6 @@
 namespace manipulation_skill_server
 {
 
-/// @brief How sending a goal to a controller's action server ended.
-enum class SendStatus
-{
-  Sent,      ///< The server accepted the goal.
-  Canceled,  ///< The caller cancelled before the goal was sent; nothing moves.
-  NoServer,  ///< The action server did not appear in time; nothing moves.
-  Rejected,  ///< The server rejected the goal; nothing moves.
-};
-
-/// @brief The goal handle of a sent goal, or why there is none.
-template<typename ActionT>
-struct SentGoal
-{
-  SendStatus status{SendStatus::NoServer};
-  /// Set only for `Sent`.
-  typename rclcpp_action::ClientGoalHandle<ActionT>::SharedPtr handle;
-};
-
 /// @brief Waits for the action server, then sends a goal and waits for the answer.
 ///
 /// The node's executor must spin in another thread: the client lives on the node.
@@ -40,24 +23,28 @@ struct SentGoal
 /// @param goal The goal.
 /// @param answer_timeout How long to wait for the server to appear and to answer.
 /// @param canceled Checked while waiting for the server and right before sending.
-/// @param server_name The server's name for exception messages, such as "move_group".
-/// @return The goal handle, or why nothing was sent.
+/// @param server_name The server's name for messages, such as "move_group".
+/// @param failure Set when nothing was sent: `CANCELED` after a cancel request, otherwise
+///   `EXECUTION_FAILED` because the server did not appear or rejected the goal. Nothing moves.
+/// @return The goal handle, or null when nothing was sent.
 /// @throws std::runtime_error if the server does not answer the goal: it may have started.
 template<typename ActionT>
-SentGoal<ActionT> send_goal(
+typename rclcpp_action::ClientGoalHandle<ActionT>::SharedPtr send_goal(
   rclcpp_action::Client<ActionT> & client, const typename ActionT::Goal & goal,
   std::chrono::steady_clock::duration answer_timeout, const CancelCheck & canceled,
-  const std::string & server_name)
+  const std::string & server_name, Outcome & failure)
 {
   const bool server_ready = wait_until(
     [&client]() {return client.action_server_is_ready();},
     std::chrono::steady_clock::now() + answer_timeout, canceled);
   // Checked again right before sending: the last moment a cancel request keeps the joints still.
   if (canceled()) {
-    return {SendStatus::Canceled, nullptr};
+    failure = make_outcome(Outcome::CANCELED, "canceled before the motion started");
+    return nullptr;
   }
   if (!server_ready) {
-    return {SendStatus::NoServer, nullptr};
+    failure = make_outcome(Outcome::EXECUTION_FAILED, server_name + " is not available");
+    return nullptr;
   }
 
   auto goal_future = client.async_send_goal(goal);
@@ -66,9 +53,9 @@ SentGoal<ActionT> send_goal(
   }
   auto handle = goal_future.get();
   if (!handle) {
-    return {SendStatus::Rejected, nullptr};
+    failure = make_outcome(Outcome::EXECUTION_FAILED, server_name + " rejected the goal");
   }
-  return {SendStatus::Sent, handle};
+  return handle;
 }
 
 /// @brief Asks the server to cancel a goal and waits until the server ends it.

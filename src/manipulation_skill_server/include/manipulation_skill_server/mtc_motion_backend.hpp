@@ -92,7 +92,7 @@ public:
   /// @brief Executes the motion with `TaskSolutionExecutor`.
   /// @throws std::runtime_error if `move_group` does not finish the motion or ROS shuts
   ///   down during it: then the arm may still move.
-  ExecutionResult execute(const PlannedMotion & motion, const CancelCheck & canceled) override;
+  Outcome execute(const PlannedMotion & motion, const CancelCheck & canceled) override;
 
 private:
   using TaskPtr = std::unique_ptr<moveit::task_constructor::Task>;

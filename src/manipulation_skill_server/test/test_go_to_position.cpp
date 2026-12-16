@@ -17,7 +17,6 @@ namespace
 
 using Goal = GoToPosition::Goal;
 using Result = GoToPosition::Result;
-using Outcome = manipulation_interfaces::msg::Outcome;
 
 constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 constexpr double INF_VALUE = std::numeric_limits<double>::infinity();
@@ -308,7 +307,7 @@ TEST_F(GoToPositionTest, CancelDuringPlanningEndsWithCanceledWithoutMotion)
 TEST_F(GoToPositionTest, CanceledExecutionEndsWithCanceledAndReportsCandidate)
 {
   backend_.candidate_costs = {{"a", 1.0}};
-  backend_.execution_result = {ExecutionStatus::Canceled, "stopped on request"};
+  backend_.execution_result = make_outcome(Outcome::CANCELED, "stopped on request");
 
   const Result result = run(candidates_goal({make_candidate("a")}));
 
@@ -320,7 +319,7 @@ TEST_F(GoToPositionTest, CanceledExecutionEndsWithCanceledAndReportsCandidate)
 TEST_F(GoToPositionTest, FailedExecutionEndsWithExecutionFailedWithoutRetry)
 {
   backend_.candidate_costs = {{"a", 1.0}, {"b", 2.0}};
-  backend_.execution_result = {ExecutionStatus::Failed, "controller aborted"};
+  backend_.execution_result = make_outcome(Outcome::EXECUTION_FAILED, "controller aborted");
 
   const Result result = run(candidates_goal({make_candidate("a"), make_candidate("b")}));
 

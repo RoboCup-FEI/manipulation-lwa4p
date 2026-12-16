@@ -7,7 +7,7 @@
 #include <string>
 #include <thread>
 
-#include "manipulation_interfaces/msg/outcome.hpp"
+#include "manipulation_skill_server/outcome.hpp"
 
 namespace manipulation_skill_server
 {
@@ -23,8 +23,6 @@ namespace manipulation_skill_server
 class BusyTaskRunner
 {
 public:
-  using Outcome = manipulation_interfaces::msg::Outcome;
-
   /// @brief One goal for the runner; all three functions must be set.
   struct Job
   {

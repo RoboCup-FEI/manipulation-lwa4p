@@ -40,7 +40,7 @@ public:
   /// The cost of the joint-space plan; empty means no plan.
   std::optional<double> joint_plan_cost{1.0};
   std::string planning_message;
-  ExecutionResult execution_result{ExecutionStatus::Succeeded, ""};
+  Outcome execution_result{make_outcome(Outcome::SUCCESS, "")};
   /// Runs inside planning, for example to cancel or to throw.
   std::function<void()> during_planning;
   /// Runs inside execution, for example to wait for cancellation or to throw;
@@ -91,7 +91,7 @@ public:
     return result;
   }
 
-  ExecutionResult execute(const PlannedMotion & motion, const CancelCheck & canceled) override
+  Outcome execute(const PlannedMotion & motion, const CancelCheck & canceled) override
   {
     executed_ids.push_back(motion.candidate_id);
     if (during_execution) {
@@ -117,8 +117,8 @@ public:
   // Script.
   /// The gap `gap_m()` returns; empty means the state is unknown.
   std::optional<double> gap{0.05};
-  ClosingResult grip_result{ClosingStatus::Holding, "holding"};
-  ExecutionResult open_result{ExecutionStatus::Succeeded, ""};
+  Outcome grip_result{make_outcome(Outcome::SUCCESS, "holding")};
+  Outcome open_result{make_outcome(Outcome::SUCCESS, "")};
   /// Runs inside `close()` and `open_to()`, for example to wait for cancellation or to throw.
   std::function<void(const CancelCheck &)> during_motion;
 
@@ -130,7 +130,7 @@ public:
 
   std::optional<double> gap_m() override {return gap;}
 
-  ClosingResult close(double object_width_m, double force_n, const CancelCheck & canceled) override
+  Outcome close(double object_width_m, double force_n, const CancelCheck & canceled) override
   {
     ++close_calls;
     closed_width_m = object_width_m;
@@ -141,7 +141,7 @@ public:
     return grip_result;
   }
 
-  ExecutionResult open_to(double gap_m, const CancelCheck & canceled) override
+  Outcome open_to(double gap_m, const CancelCheck & canceled) override
   {
     opened_to_m.push_back(gap_m);
     if (during_motion) {
