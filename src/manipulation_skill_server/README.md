@@ -21,6 +21,7 @@ One goal runs at a time: a goal of any action that arrives meanwhile ends with `
 - [GoToPosition][go]: validation, planning with MTC, plan selection, execution, limits.
 - [Grip and Release][gripper]: finger logic, the trajectory gripper backend, limits.
 - [Parameters][parameters].
+- [v2 roadmap][v2]: what v1 lacks against the architecture and the proposal, and what v2 should add.
 
 ## Run locally
 
@@ -53,3 +54,4 @@ Execution with MTC is checked live, on mock hardware and the simulators.
 [go]: docs/go_to_position.md
 [gripper]: docs/grip_release.md
 [parameters]: docs/parameters.md
+[v2]: docs/v2_roadmap.md
