@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <future>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -55,6 +57,8 @@ constexpr std::chrono::milliseconds IK_SEARCH_TIME{500};
 // then finds in the denser executed trajectory and refuses to execute.
 constexpr double INTERPOLATION_STEP_RAD = 0.01;
 constexpr char START_STATE[] = "start state";
+// Joint positions closer than this count as the same: the arm does not move between them.
+constexpr double SAME_POSITION_RAD = 1e-9;
 // How long move_group may take to answer a request for its parameters.
 constexpr std::chrono::seconds ANSWER_TIMEOUT{5};
 // How long the server waits for move_group's parameters when it starts.
@@ -62,10 +66,25 @@ constexpr std::chrono::seconds MOVE_GROUP_TIMEOUT{60};
 
 struct MtcPlannedMotion : PlannedMotion
 {
-  // The solution refers to the task's stages: the task must outlive it.
-  std::unique_ptr<mtc::Task> task;
-  mtc::SolutionBaseConstPtr solution;
+  /// The solution as checked by find_trajectory_error() and sent to move_group.
+  moveit_task_constructor_msgs::msg::Solution solution;
 };
+
+bool is_finite(const std::vector<double> & values)
+{
+  return std::all_of(
+    values.begin(), values.end(), [](double value) {return std::isfinite(value);});
+}
+
+bool moves(const std::vector<double> & from, const std::vector<double> & to)
+{
+  for (std::size_t index = 0; index < from.size(); ++index) {
+    if (std::abs(to[index] - from[index]) > SAME_POSITION_RAD) {
+      return true;
+    }
+  }
+  return false;
+}
 
 template<typename FutureT>
 bool ready_within(const FutureT & future, Clock::duration timeout)
@@ -121,6 +140,48 @@ std::string join(const std::vector<std::string> & parts, const std::string & sep
 }
 
 }  // namespace
+
+std::optional<std::string> find_trajectory_error(
+  const moveit_task_constructor_msgs::msg::Solution & solution)
+{
+  bool has_motion = false;
+  for (std::size_t index = 0; index < solution.sub_trajectory.size(); ++index) {
+    const trajectory_msgs::msg::JointTrajectory & trajectory =
+      solution.sub_trajectory[index].trajectory.joint_trajectory;
+    // Generator stages, such as the start state and inverse kinematics, have no joints.
+    if (trajectory.joint_names.empty()) {
+      continue;
+    }
+    has_motion = true;
+    const std::string segment = "segment " + std::to_string(index);
+    if (trajectory.points.empty()) {
+      return segment + " has no points";
+    }
+    for (std::size_t point = 0; point < trajectory.points.size(); ++point) {
+      const std::vector<double> & positions = trajectory.points[point].positions;
+      if (positions.size() != trajectory.joint_names.size() || !is_finite(positions)) {
+        return segment + ", point " + std::to_string(point) + ": positions do not fit the joints";
+      }
+      if (point == 0) {
+        continue;
+      }
+      const double time = rclcpp::Duration(trajectory.points[point].time_from_start).seconds();
+      const double previous_time =
+        rclcpp::Duration(trajectory.points[point - 1].time_from_start).seconds();
+      const bool runs_back = time < previous_time;
+      const bool jumps =
+        time <= previous_time && moves(trajectory.points[point - 1].positions, positions);
+      if (runs_back || jumps) {
+        return segment + ", point " + std::to_string(point) +
+               ": the time runs back or stands while the joints move";
+      }
+    }
+  }
+  if (!has_motion) {
+    return std::string("no motion segment");
+  }
+  return std::nullopt;
+}
 
 MtcMotionBackend::MtcMotionBackend(rclcpp::Node::SharedPtr node)
 : node_(std::move(node)),
@@ -179,9 +240,8 @@ PlanResult MtcMotionBackend::plan_to_candidates(
   const auto start = Clock::now();
   const auto deadline = start + std::chrono::duration_cast<Clock::duration>(budget);
   PlanResult result;
-  const planning_scene::PlanningScenePtr scene = current_scene(deadline, canceled);
+  const planning_scene::PlanningScenePtr scene = current_scene(deadline, canceled, result.message);
   if (!scene) {
-    result.message = "move_group did not send its planning scene within the planning budget";
     return result;
   }
   std::vector<std::string> failures;
@@ -234,11 +294,16 @@ PlanResult MtcMotionBackend::plan_to_candidates(
 PlanResult MtcMotionBackend::plan_to_joints(
   const JointTarget & target, std::chrono::duration<double> budget, const CancelCheck & canceled)
 {
-  const planning_scene::PlanningScenePtr scene =
-    current_scene(Clock::now() + std::chrono::duration_cast<Clock::duration>(budget), canceled);
+  const auto deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(budget);
+  PlanResult result;
+  const planning_scene::PlanningScenePtr scene = current_scene(deadline, canceled, result.message);
   if (!scene) {
-    PlanResult result;
-    result.message = "move_group did not send its planning scene within the planning budget";
+    return result;
+  }
+  // The wait for the scene took part of the budget: planning gets only the rest.
+  const std::chrono::duration<double> time_left = deadline - Clock::now();
+  if (time_left.count() <= 0.0) {
+    result.message = "the planning budget ran out while waiting for the planning scene";
     return result;
   }
   TaskPtr task = make_task("go_to_position: joint target", scene);
@@ -248,12 +313,12 @@ PlanResult MtcMotionBackend::plan_to_joints(
     auto move = std::make_unique<mtc::stages::MoveTo>(planner_name, planner);
     move->setGroup(arm_group_);
     move->setGoal(target);
-    move->setTimeout(budget.count());
+    move->setTimeout(time_left.count());
     move->setCostTerm(std::make_shared<mtc::cost::PathLength>());
     motion->add(std::move(move));
   }
   task->add(std::move(motion));
-  return plan(std::move(task), "", budget, canceled);
+  return plan(std::move(task), "", time_left, canceled);
 }
 
 MtcMotionBackend::TaskPtr MtcMotionBackend::make_task(
@@ -335,8 +400,9 @@ geometry_msgs::msg::PoseStamped MtcMotionBackend::to_model_frame(
 }
 
 planning_scene::PlanningScenePtr MtcMotionBackend::current_scene(
-  Clock::time_point deadline, const CancelCheck & canceled) const
+  Clock::time_point deadline, const CancelCheck & canceled, std::string & failure) const
 {
+  failure = "move_group did not send its planning scene within the planning budget";
   // Not MTC's CurrentState stage: it waits for move_group's answer without a time limit and
   // creates a node for every task.
   if (!wait_until([this]() {return scene_client_->service_is_ready();}, deadline, canceled)) {
@@ -362,7 +428,14 @@ planning_scene::PlanningScenePtr MtcMotionBackend::current_scene(
     return nullptr;
   }
   auto scene = std::make_shared<planning_scene::PlanningScene>(robot_model_);
-  scene->setPlanningSceneMsg(response.get()->scene);
+  // MoveIt skips what it cannot apply, such as an object in an unknown frame, and logs it:
+  // planning in that scene could pass through the missing obstacle.
+  if (!scene->setPlanningSceneMsg(response.get()->scene)) {
+    failure =
+      "MoveIt could not apply the whole planning scene of move_group; its log names the part";
+    return nullptr;
+  }
+  failure.clear();
   return scene;
 }
 
@@ -407,22 +480,33 @@ PlanResult MtcMotionBackend::plan(
     }
     return result;
   }
-  // MTC keeps the solutions sorted by cost: the first is the shortest motion.
-  auto motion = std::make_unique<MtcPlannedMotion>();
-  motion->candidate_id = candidate_id;
-  motion->solution = task->solutions().front();
-  motion->motion_cost = motion->solution->cost();
-  motion->task = std::move(task);
-  result.plans.push_back(std::move(motion));
+  // MTC keeps the solutions sorted by cost: the first executable one is the shortest motion.
+  std::vector<std::string> errors;
+  for (const mtc::SolutionBaseConstPtr & solution : task->solutions()) {
+    moveit_task_constructor_msgs::msg::Solution message;
+    solution->toMsg(message);
+    if (const std::optional<std::string> error = find_trajectory_error(message)) {
+      RCLCPP_WARN(
+        node_->get_logger(), "%s: skipped a plan of cost %.3f: %s", task->stages()->name().c_str(),
+        solution->cost(), error->c_str());
+      errors.push_back(*error);
+      continue;
+    }
+    auto motion = std::make_unique<MtcPlannedMotion>();
+    motion->candidate_id = candidate_id;
+    motion->motion_cost = solution->cost();
+    motion->solution = std::move(message);
+    result.plans.push_back(std::move(motion));
+    return result;
+  }
+  result.message = "no plan with an executable trajectory: " + join(errors, "; ");
   return result;
 }
 
 ExecutionResult MtcMotionBackend::execute(
   const PlannedMotion & motion, const CancelCheck & canceled)
 {
-  moveit_task_constructor_msgs::msg::Solution solution;
-  dynamic_cast<const MtcPlannedMotion &>(motion).solution->toMsg(solution);
-  return executor_.execute(solution, canceled);
+  return executor_.execute(dynamic_cast<const MtcPlannedMotion &>(motion).solution, canceled);
 }
 
 }  // namespace manipulation_skill_server
