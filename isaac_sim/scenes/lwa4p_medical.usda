@@ -1,0 +1,201 @@
+#usda 1.0
+(
+    defaultPrim = "lwa4p_medical"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# Medical scene for the RoboCup HCC qualification video.
+# The LWA 4P robot is placed on the CT operator table.
+# Surgical instruments are licensed under CC BY 4.0 by vinish.dev.
+
+def Xform "lwa4p_medical"
+{
+    # RoboCup HCC arena, positioned around the CT operator table.
+    def Xform "arena" (
+        prepend references = @./robocup_arena/2026_09_01_RoboCup_HCC_Arena_V1.usd@
+    )
+    {
+        double3 xformOp:translate = (-32.96, -33.84, -1.134)
+        float xformOp:rotateX = 90
+        float3 xformOp:scale = (0.01, 0.01, 0.01)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
+
+        over "Rooms"
+        {
+            over "Ceiling"
+            {
+                token visibility = "invisible"
+            }
+        }
+    }
+
+    # Invisible floor collider.
+    def Xform "floor"
+    {
+        double3 xformOp:translate = (0, 0, -1.144)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (0, 0, -0.025)
+            float3 xformOp:scale = (40, 40, 0.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    # Invisible collider matching the CT operator table.
+    def Xform "table"
+    {
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (0.3975, 0.004, -0.125)
+            float3 xformOp:scale = (1.195, 0.8, 0.038)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    # Surgical instruments by vinish.dev, licensed under CC BY 4.0.
+    # All models use metres and Z-up.
+    # Visuals are rotated to lie flat, with their longest axis along X.
+    # Masses are estimates, not measured values.
+
+    def Xform "scalpel" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.02
+        double3 xformOp:translate = (0.2865, -0.0677, -0.103)
+        float xformOp:rotateZ = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        def Xform "visual" (
+            prepend references = @./surgical_instruments/scalpel.usd@
+        )
+        {
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:rotateX"]
+        }
+
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (-0.0023, 0.0065, 0.0014)
+            float3 xformOp:scale = (0.0144, 0.1570, 0.0029)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "scissors" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.05
+        double3 xformOp:translate = (0.2687, 0.0500, -0.103)
+        float xformOp:rotateZ = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        def Xform "visual" (
+            prepend references = @./surgical_instruments/surgical-scissors.usd@
+        )
+        {
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:rotateX"]
+        }
+
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (0, -0.0113, 0.0035)
+            float3 xformOp:scale = (0.0572, 0.1680, 0.0070)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "forceps" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.03
+        double3 xformOp:translate = (0.4844, -0.0660, -0.103)
+        float xformOp:rotateZ = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        def Xform "visual" (
+            prepend references = @./surgical_instruments/tissue-forceps.usd@
+        )
+        {
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:rotateX"]
+        }
+
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (-0.0040, 0.0044, 0.0079)
+            float3 xformOp:scale = (0.0086, 0.1512, 0.0159)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "clamp" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.06
+        double3 xformOp:translate = (0.4857, 0.0500, -0.103)
+        float xformOp:rotateZ = 90
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        def Xform "visual" (
+            prepend references = @./surgical_instruments/towel-clamp.usd@
+        )
+        {
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:rotateX"]
+        }
+
+        def Cube "collision" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            token visibility = "invisible"
+            double3 xformOp:translate = (0, 0.0057, 0.0023)
+            float3 xformOp:scale = (0.0531, 0.1150, 0.0046)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    # Scene lighting.
+    def DistantLight "sun"
+    {
+        color3f inputs:color = (0.8, 0.8, 0.8)
+        float inputs:intensity = 1000
+        quatd xformOp:orient = (0.9669702, 0.049987912, 0.24993958, 0)
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def DomeLight "sky"
+    {
+        float inputs:intensity = 800
+    }
+}

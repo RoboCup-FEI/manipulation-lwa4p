@@ -109,6 +109,7 @@ scene:
     lab: lwa4p_lab.usd
     table: lwa4p_table.usd
     arena: lwa4p_arena.usda
+    medical: lwa4p_medical.usda
 
 viewport:
   eye: [1.6, -1.2, 0.9]

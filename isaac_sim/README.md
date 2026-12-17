@@ -99,6 +99,42 @@ ISAAC_INERTIALS=urdf docker/run_jazzy_hybrid.sh                                 
   - Docker with Tomas's image, `docker build -f docker/Dockerfile.jazzy -t lwa4p:jazzy .`
 - An NVIDIA GPU; development runs on an RTX 3070 Laptop (8 GB VRAM).
 
+## Medical scene
+
+The `medical` world is designed for the Healthcare Challenge 
+qualification video.
+
+It reuses the HCC arena and includes the LWA4P robot
+positioned next to the Siemens NAEOTOM Alpha CT scanner
+and the medical instruments placed on the table.
+
+### Surgical instruments
+
+The scene includes four surgical instrument models:
+
+- Scalpel
+- Surgical scissors
+- Tissue forceps
+- Towel clamp
+
+The models are stored in `scenes/surgical_instruments/`.
+They were converted from GLB to USD for NVIDIA Isaac Sim.
+Their visual orientation was adapted, and collision geometry
+and rigid-body properties were added for the simulation.
+
+### Asset attribution and licence
+
+"Surgical Instruments" by vinish.dev
+(https://vinish.dev/free-3d-models/surgical-instruments/),
+licensed under CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes made: converted from GLB to USD, adapted model
+orientation, added collision geometry and physics properties,
+and adjusted placement in the scene.
+
+The asset directory includes `LICENSE.txt` and `CREDITS.txt`.
+
 ## Run
 
 With ROS 2 Jazzy on the host:
@@ -110,6 +146,7 @@ ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh             # with the 
 ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh --headless  # without
 ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh --world table  # the table world
 ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh --world arena  # the RoboCup HCC arena
+ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh --world medical  # the RoboCup HCC scene with surgical instruments
 
 # terminal 2, after "[isaac_sim] launched fully"
 export ROS_DOMAIN_ID=<n>
