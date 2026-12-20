@@ -12,8 +12,7 @@ It runs in two containers: perception with the behaviour tree, and manipulation.
 
 ## Manipulation, in order
 
-1. [ ] **Pull requests:** merge #10 (wrist camera), then #12 (perception accuracy and `scan_pose`) and #13 (`medical` world).
-   Open one from `server/grip-release-kiss` into `devel` and close #11, whose commits it contains.
+1. [ ] **Pull request** from `server/grip-release-kiss` into `devel`.
    `dmitriiognev`
 2. [ ] **MoveIt in the `medical` world**, in #13: the table as an obstacle, and `world:=medical` in the README.
    `isaac_moveit.launch.py` accepts only `lab` and `table`, and reads obstacles only from an SDF file in `lwa4p_gazebo`.
