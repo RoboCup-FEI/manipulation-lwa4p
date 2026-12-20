@@ -76,13 +76,13 @@ The timing values are not parameters; their defaults are in `TrajectoryGripperTi
 ## Known limits
 
 - This is the only gripper backend.
-  On mock hardware (`GripperActionController`) and the real arm (`gripper_node`, `GripperCommand`) `Grip` and `Release` end with `EXECUTION_FAILED`; a `GripperCommand` backend follows Tomas's new driver.
+  On mock hardware (`GripperActionController`) and the real arm (`gripper_node`, `GripperCommand`) `Grip` and `Release` end with `EXECUTION_FAILED`; the [roadmap](v2_roadmap.md#one-gripper-interface) replaces it with one for `GripperCommand`.
 - A position controller sets no force: `max_force_n` is validated but not applied.
   In Isaac Sim the finger drive presses with its stiffness times the remaining distance, at most 80 N.
-- Holding a real object is not checked yet: the Isaac worlds have no objects.
+- The width is not checked: the fingers stopping on anything wider than `empty_gap_m` is `SUCCESS`, whatever `width_m` says.
 
-[interfaces]: ../../manipulation_interfaces/README.md
+[interfaces]: ../../src/manipulation_interfaces/README.md
 [architecture]: architecture.md
-[grip]: ../include/manipulation_skill_server/grip.hpp
-[release]: ../include/manipulation_skill_server/release.hpp
-[backend]: ../include/manipulation_skill_server/trajectory_gripper_backend.hpp
+[grip]: ../../src/manipulation_skill_server/include/manipulation_skill_server/grip.hpp
+[release]: ../../src/manipulation_skill_server/include/manipulation_skill_server/release.hpp
+[backend]: ../../src/manipulation_skill_server/include/manipulation_skill_server/trajectory_gripper_backend.hpp

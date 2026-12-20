@@ -33,5 +33,5 @@ The node also needs:
 - the capability `move_group/ExecuteTaskSolutionCapability` in `move_group`;
 - the gap on the topic `joint_states`; remap it if the robot publishes elsewhere.
 
-[bringup]: ../../lwa4p_bringup/README.md
-[yaml]: ../../lwa4p_bringup/config/skill_server.yaml
+[bringup]: ../../src/lwa4p_bringup/README.md
+[yaml]: ../../src/lwa4p_bringup/config/skill_server.yaml

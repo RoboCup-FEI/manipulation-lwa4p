@@ -1,284 +1,142 @@
 # AGENTS.md
 
-Rules for agents and developers working in this repository.
-Read this file before you change anything.
-How to use the robot and the simulators is in the READMEs of Tomas's packages.
+Rules for agents and developers in this repository.
+Read them before you change anything.
+
+## Do not bloat
+
+This applies to every document, README, code comment and pull request text.
+
+- **Write only what the reader needs and cannot see** in the code, an interface file or another document.
+- **Write only what is true:** facts checked in the code or in a run, and decisions somebody made.
+  No invented problems, no lists of options, no plans for "later".
+- **Change an existing document instead of adding one.**
+  Create a new file only when a person asks for it.
+- **Replace or delete what is outdated.**
+  No dated updates below old text, no finished plans, no superseded proposals: the history is in git.
 
 ## 1. What this repository is
 
-- The manipulation subsystem of the RoboCup-FEI robot for RoboCup 2027 (healthcare): a Schunk LWA 4P arm, a Weiss WSG 50 gripper, a Schunk FTM 75 force/torque sensor, and a RealSense D435 on the wrist.
-- A fork of [`Tomas-Jurov/lwa4p_driver`](https://github.com/Tomas-Jurov/lwa4p_driver).
-  Tomas owns the driver, the robot model, the MoveIt configuration and the Gazebo simulation.
-  The team owns everything it adds on top.
-- **ROS 2 Jazzy only.**
-  Humble is not supported, and no new code may target it.
-- The repository root is the colcon workspace.
-
-| Path | Owner | Rule |
-| --- | --- | --- |
-| Every file in `main`: `src/lwa4p_*`, `docker/`, `README.md`, `LICENSE`, `.gitignore`, `80-can.rules` | Tomas | Never change it in `devel` (§2) |
-| `AGENTS.md`, `docs/`, `isaac_sim/`, `.github/`, our packages in `src/` | Team | Normal pull requests into `devel` |
+- The manipulation subsystem of the RoboCup-FEI robot for RoboCup 2027 (healthcare): a Schunk LWA 4P arm, a WSG 50 gripper, an FTM 75 force/torque sensor and a RealSense D435 on the wrist.
+- A fork of [`Tomas-Jurov/lwa4p_driver`](https://github.com/Tomas-Jurov/lwa4p_driver), who owns the driver, the robot model, the MoveIt configuration and the Gazebo simulation.
+  The team owns everything on top.
+- ROS 2 Jazzy only.
+  The repository root is the colcon workspace.
 
 ## 2. Branches and merging
 
-### Invariant
-
 **Every file that exists in `main` is byte-identical in `devel`.**
-`devel` is `main` plus files that only the team added.
-CI enforces this and rejects a pull request that breaks it.
+These are the files of `Tomas-Jurov`: `src/lwa4p_driver`, `src/lwa4p_description`, `src/lwa4p_moveit_config`, `src/lwa4p_gazebo`, `README.md`, `LICENSE`, `.gitignore`, `80-can.rules` and most of `docker/`.
+Never change or reformat them in `devel`; CI rejects it.
 
-### Branches
+- `main` mirrors the upstream `main` and changes only through "Sync fork", followed right away by a pull request `main → devel`.
+- Work branches start from `devel` and return to it by pull request.
+- To change an upstream file, branch from `main` and open a pull request into `Tomas-Jurov/lwa4p_driver:main`.
+  To only make it behave differently, wrap it: an own xacro, launch arguments, parameter overrides.
+- Merge commits only, never squash or rebase-merge.
+  Force-push only to your own work branch.
+- People open and merge pull requests; agents prepare branches and push only when asked.
+  Check that the base repository is `RoboCup-FEI/manipulation-lwa4p`: GitHub proposes the upstream one.
+- The repository is public: commit only with a GitHub `noreply` address.
 
-- `main` mirrors Tomas's `main`.
-  Nobody commits to it.
-  It changes only through "Sync fork" on GitHub.
-- `devel` is the default branch and holds the team's work.
-- Work branches start from `devel`.
+CI on pull requests into `devel` checks:
 
-### Workflows
+| Check | Run it locally |
+| --- | --- |
+| Upstream files are untouched | `.github/scripts/check_main_files_untouched.sh` |
+| The workspace builds and our tests pass, including the contract with the upstream robot model | `colcon build`, `colcon test` |
+| Our C/C++ is formatted and passes cpplint | `.github/scripts/format_cpp.sh`, after `git add`: it skips untracked files |
 
-1. **Tomas pushed to his `main`.**
-   Click "Sync fork" on `main`, open a pull request `main → devel` and merge it right away.
-2. **Team work.**
-   Create a branch from `devel`, open a pull request into `devel`, and merge after CI passes.
-3. **The driver, the model or another Tomas file must change.**
-   Create a branch from `main` and open a pull request into `Tomas-Jurov/lwa4p_driver:main`.
-   After Tomas merges it, run workflow 1.
-   Until then, `devel` waits; do not patch his files in `devel`.
-4. **Your branch is behind `devel`** (for example, after workflow 1).
-   Rebase it onto `devel` or merge `devel` into it, then let CI run again.
-   Force-push is allowed only on your own work branches.
-
-A branch created from an older `devel` does **not** undo Tomas's changes merged later, as long as it does not touch his files.
-Damage happens when a branch touches them by accident: a formatter run over `src/`, a copied package, changed line endings, or a conflict resolved with "take ours".
-CI exists to catch exactly that.
-
-### Merge rules
-
-- Merge commits only.
-  Never squash or rebase-merge into `devel` or `main`: a squashed `main → devel` breaks every later sync.
-- Do not delete `main`.
-- Humans open and merge pull requests.
-  Agents prepare branches and push only when asked.
-- Before you open a pull request, check that the base repository is `RoboCup-FEI/manipulation-lwa4p`.
-  In a fork, GitHub proposes `Tomas-Jurov/lwa4p_driver` by default.
-- The repository is public.
-  Commit only with a GitHub `noreply` e-mail address.
-
-### What CI checks on pull requests into `devel`
-
-1. **Tomas's files are untouched.**
-   Against `git merge-base origin/main HEAD` (the last `main` merged into `devel`), the merge result may only add files.
-   Comparing with the current `main` instead would fail every pull request between "Sync fork" and the `main → devel` merge.
-   Run the same check locally before you push: `.github/scripts/check_main_files_untouched.sh`.
-2. **The workspace builds and our tests pass** on Jazzy (`ros:jazzy-ros-base`).
-   Tomas's packages are built but not tested.
-   Declare every build and test dependency of our packages in `package.xml`: CI installs only those through `rosdep`.
-3. **The model contract holds** (`src/manipulation_isaac_sim/test/test_model_contract.py`, part of step 2): the joint names, frames, SRDF groups, named states and controller names our code relies on still exist in Tomas's model.
-   If Tomas renames one, the `main → devel` pull request fails with a clear message.
-4. **Our C/C++ code is formatted and passes cpplint** (job `cpp-style`), in every package that is not in `main`.
-   Step 1 runs `.github/scripts/format_cpp.sh --check`: if the formatter would change anything, the job fails and shows the diff.
-   The fix is always the same command: `source /opt/ros/jazzy/setup.bash && .github/scripts/format_cpp.sh`, then commit.
-   Step 2 runs `ament_cpplint` without the copyright check on the formatted code, so it reports only what a formatter cannot fix.
-   Tomas's packages are found the same way as in step 2 (`.github/scripts/main_package_names.sh`).
-
-The `devel` ruleset requires these checks, a pull request, and an up-to-date branch, with an empty bypass list.
-
-**Planned (Dmitrii and Viktor, 2026-11-14):** CI also runs `clang-tidy` and the other linters on our packages.
-Until then, the `ament` linters run only in packages whose tests enable them (`ament_lint_auto` in C++, `test_flake8.py`/`test_pep257.py` in Python), and nothing checks `isaac_sim/`; run them locally (§4).
+Other linters run only where a package's tests enable them, and nothing checks `isaac_sim/`.
 
 ## 3. Where our code goes
 
-- **ROS packages:** `src/<name>/`.
-  The name says what the package does.
-  The `lwa4p_` prefix is only for code tightly coupled to this hardware.
-  Layers above the action interface (§6) use no robot names (`lwa4p`, `wsg`, `schunk`) in package, node, action or BT node names.
-  Robot specifics (groups, frames, named states, widths, forces) come from parameters or YAML.
-- **Isaac Sim:** `isaac_sim/`.
-- **Documents:** `docs/`.
-- **Tomas's `.gitignore` applies to our files too.**
-  It ignores a directory named `isaac` at any depth, `*.csv`, `*.log`, `*.ply`, `charuco*` and `src/lwa4p_gazebo/scripts/*.py`.
-  Never name a directory `isaac`.
-  Put our own ignore rules into a nested `.gitignore` inside our directories.
-- **Do not commit anything generated from Tomas's model** (URDF copies, USD files, meshes, SRDF variants).
-  Generate them at build or run time from his xacro, so his changes reach us automatically.
-- **If our code needs a Tomas file to behave differently,** wrap it, do not edit it: an own xacro that includes his macro, launch arguments, parameter overrides.
-  If that is impossible, use workflow 3.
-- **License:** one MIT license for all our code, in `LICENSE-TEAM` (`<license>MIT</license>` in `package.xml`).
-  No per-file copyright headers.
-  Two linters ask for them, so in each C++ package turn them off as `src/manipulation_skill_server/CMakeLists.txt` does: `ament_copyright` entirely, and only the `legal/copyright` check of `ament_cpplint`.
-  The root `LICENSE` is Tomas's, and his packages keep their own licenses (`lwa4p_description` LGPL-3.0, `lwa4p_moveit_config` BSD).
-  Never change them.
-- **Credit external sources** in the README of the package that uses them.
+- ROS packages in `src/<name>/`, Isaac Sim in `isaac_sim/`, documents in `docs/` (in `docs/<package>/` if they concern one package).
+  A package itself holds only a `README.md`.
+- The `lwa4p_` prefix is only for code tied to this hardware.
+  Everything above the action interface uses no robot names; robot specifics come from parameters.
+- The upstream `.gitignore` ignores any directory named `isaac`, `*.csv`, `*.log`, `*.ply` and `charuco*`.
+  Put our own rules into a nested `.gitignore`.
+- Do not commit anything generated from the robot model (URDF, USD, SRDF): generate it at build or run time.
+- Our code is MIT (`LICENSE-TEAM`), without per-file headers; turn the copyright linters off as `src/manipulation_skill_server/CMakeLists.txt` does.
+  Never change upstream licenses.
+- Credit external sources in the README of the package that uses them.
 
-## 4. Code style contract
+## 4. Code style
 
-The team-wide rules that keep the repository consistent.
-A package's own linter configuration takes precedence over this list, but not over the CI checks (§2).
-Never reformat Tomas's files.
-
-- **C++:** C++17 in the ROS 2 style (100 columns, braces on a new line for classes, functions and namespaces, `char * ptr`).
-  The reference is `.github/scripts/format_cpp.sh`: clang-format with `.github/format/clang-format.yaml`, then `ament_uncrustify --reformat`.
-  Its output passes `ament_uncrustify` and `ament_cpplint`, the linters of `ament_lint_common`, so packages keep the default `ament_lint_auto` setup, apart from the copyright checks (§3), and need no formatter configuration.
-  It needs clang-format 18 (`sudo apt install clang-format` on Ubuntu 24.04) and a sourced Jazzy environment.
-  Agents: run it on C/C++ changes before committing.
-  Where our habits differ from the ROS 2 ecosystem, the ROS 2 style wins.
-  Do not put a `.clang-format` in the repository root or in `src/`: editors would apply it to Tomas's code.
-  No copyright headers in source files: `LICENSE-TEAM` covers them (§3).
-  Headers are `.hpp` with `#pragma once`, under `include/<package>/`.
-  Split each node into `<name>_node.cpp` (only `main` and spin), `<name>_ros.cpp` (ROS interface, no logic) and logic files that build and test without ROS.
-  "Without ROS" means without `rclcpp`, nodes, executors, parameters and the middleware.
-  Message, service and action types (`*_msgs`, `*_interfaces`) are the exception: they are plain data structures, so logic files use them directly.
-  Do not mirror them in own types and conversion layers.
+- **C++:** C++17, ROS 2 style, 100 columns; `.github/scripts/format_cpp.sh` is the reference (needs clang-format 18 and a sourced Jazzy).
+  No `.clang-format` in the root or in `src/`.
+  Headers are `.hpp` with `#pragma once` under `include/<package>/`.
   Types in `PascalCase`, functions and variables in `snake_case`, members end with `_`, constants in `UPPER_CASE`.
-  Package code lives in the package namespace.
-- **Python:** PEP 8, 99 columns (the `ament_flake8` limit), single quotes, the `ament` linters.
-  Move non-trivial logic into a module without ROS; message types are allowed there, as in C++.
-- **Packages:** parameters in YAML files, not in launch files; Python launch files; resources found through the ament index, not relative paths; a `README.md` in every package.
-- **Markdown:** one sentence per line, an empty line around headings and code blocks, a language on every code block.
+- **Python:** PEP 8, 99 columns, single quotes, the `ament` linters.
+- **Split nodes:** `<name>_node.cpp` (only `main` and spin), `<name>_ros.cpp` (ROS interface, no logic), and logic that builds and tests without `rclcpp`.
+  Logic uses message types directly; do not mirror them in own types.
+- **Packages:** parameters in YAML, launch files in Python, resources through the ament index.
+- **Markdown:** one sentence per line, a language on every code block, GitHub handles instead of names.
 
 ## 5. Build and run
 
 ```bash
-docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .   # team image: packages only, no COPY
-docker/run_jazzy.sh                                                # mounts src/ read-only, builds, opens a shell
+docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .   # team image, packages only
+docker/run_jazzy_hybrid.sh                                         # ROS side in the image, Isaac Sim on the host
+colcon build --symlink-install                                     # on a native Jazzy machine
 ```
 
-- On a native Jazzy machine: `colcon build --symlink-install` in the repository root.
 - Use `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` everywhere.
-- The team image is `docker/Dockerfile.jazzy_correct`: a copy of Tomas's `docker/Dockerfile.jazzy`, plus `rosdep install` over every `package.xml` in `src/`, as in CI.
-  It uses Tomas's tag `lwa4p:jazzy`, so `docker/run_jazzy.sh` and `docker/run_jazzy_hybrid.sh` both run it.
-  Declare new system dependencies in `package.xml`, not in the Dockerfile, and rebuild the image.
-  When Tomas changes `Dockerfile.jazzy`, carry the change over to our copy by hand.
-  Do not change Tomas's Dockerfiles.
-- Mock hardware, no physics: `ros2 launch lwa4p_moveit_config demo.launch.py`.
-- Gazebo Harmonic (Tomas's): `ros2 launch lwa4p_gazebo gazebo.launch.py`.
-- Isaac Sim 6.2: `ISAACSIM_PATH=<Isaac Sim directory> isaac_sim/run.sh`, then `ros2 launch manipulation_isaac_sim isaac_moveit.launch.py` ([isaac_sim/README.md](isaac_sim/README.md)).
-  Without ROS on the host, run the ROS side in the team image with `docker/run_jazzy_hybrid.sh`, started before `run.sh`.
+- Declare dependencies in `package.xml`, not in the Dockerfile; check first that a Jazzy binary exists.
+- `docker/Dockerfile.jazzy_correct` is our copy of the upstream `docker/Dockerfile.jazzy`: carry upstream changes over by hand.
+- Start Isaac Sim as in [isaac_sim/README.md](isaac_sim/README.md), the skill server as in [lwa4p_bringup](src/lwa4p_bringup/README.md).
 
-## 6. Backends and the shared interface
+## 6. Backends
 
-Everything above the action level must work unchanged on every backend:
-`/arm_controller/follow_joint_trajectory`, the MoveIt `gripper` group and its named states, `/joint_states`, TF.
+Isaac Sim is the main backend; the real arm waits until after the demo at the end of January 2027.
+Mock hardware is for tests without physics.
+We do not use Gazebo.
 
-| | Real robot | Mock | Gazebo (Tomas) | Isaac Sim (ours) |
-| --- | --- | --- | --- | --- |
-| Arm | Python driver, Profile Position (§7) | JTC, mock components | JTC | JTC in the `controller_manager` inside Isaac Sim (`isaacsim.ros2.control`) |
-| `gripper_controller` | `GripperCommand`, `gripper_node` | `GripperActionController` | JTC on `gripper_joint` | JTC on `gripper_joint` (no gripper action controller in Isaac Sim; adapter: D09) |
-| Force/torque | `ftm_node` (§7) | none | none | planned: `WrenchStamped` on the `ftm_node` topics |
-| Camera | not started by Tomas's launch files | none | `/camera/...` from `gz_bridge.yaml` | planned: the `realsense2_camera` topics |
-| Physics | real | none | Tomas's workarounds (no gravity on the arm, PID force drives) | real: gravity, friction, contacts |
+- Everything above the action level works unchanged on every backend: `arm_controller/follow_joint_trajectory`, `gripper_controller/gripper_cmd`, `/joint_states`, TF.
+  In Isaac Sim the gripper is still a trajectory controller; the [roadmap](docs/manipulation_skill_server/v2_roadmap.md#one-gripper-interface) adds an adapter.
+- Isaac Sim uses the real robot's model and ROS names, real physics without the upstream Gazebo workarounds, and no private `ros2_control` API.
+- Reuse the physics, import and camera code of [`DaverSVK/ARM_simulation`](https://github.com/DaverSVK/ARM_simulation), made for this team, and credit it.
 
-- Skills command the gripper through the MoveIt `gripper` group, its named states (`open`, `tube_15mm`, `closed`), or one shared `grasp(width, force)` abstraction.
-  Never through raw finger joints.
-- **Isaac Sim rules:**
-  the robot description is the real robot's (Tomas's defaults, with his lab obstacles for MoveIt where the world has them), not his Gazebo setup;
-  the ROS names are the real robot's, except the gripper action until D09 decides the adapter;
-  the physics does not copy his workarounds, because RoboCup tasks need working friction and force feedback;
-  no private `ros2_control` API;
-  Physics parameters, the URDF import and the camera come from [`DaverSVK/ARM_simulation`](https://github.com/DaverSVK/ARM_simulation), which was made for this team: reuse its code and credit it.
+## 7. Limits of the real arm
 
-## 7. Real-robot facts that constrain our code
+They hold until the new upstream driver is in `main`; plan within them in simulation too, which accepts what the robot rejects.
 
-- **Speed:** the power supply is weak.
-  MoveIt allows 0.5 rad/s and 0.4 rad/s² with scaling 0.8, and the driver 30°/s.
-  Faster moves trip DC-link undervoltage (`0x3222`).
-  Do not raise these limits without a team decision.
-- **The driver rejects a trajectory** if a segment exceeds 1.05 × its speed limit, a point is within 3° of a drive limit, the first point is more than 2° from the current position, or the drives are not enabled.
+- **Speed:** 0.5 rad/s and 0.4 rad/s² in MoveIt with scaling 0.8, 30°/s in the driver.
+  Faster moves trip undervoltage (`0x3222`).
+- **The driver rejects a trajectory** with a segment above 1.05 × its speed limit, a point within 3° of a drive limit, or a start more than 2° from the current position.
   It aborts on a tracking error above 8°.
-  Plan within these limits in simulation too: the simulators accept what the robot rejects.
-- **No streaming input in Tomas's current public driver:** it samples each trajectory at 20 Hz and sends Profile Position targets.
-  MoveIt Servo, velocity control and high-rate policies therefore do not work on the real arm with this driver.
-  This is a limit of the current driver, not of the hardware; a streaming or admittance input is an open question with Tomas.
-- **Driver change ahead (2026-11-20):** Tomas has a new 24 V battery and a C++ driver based on FZI's `schunk_canopen_driver`, not published yet.
-  He showed smooth interpolated trajectories at nearly full speed.
-  Until his code and new limits are in `main`, every fact in this section still applies.
-- **CAN:** the arm is on `can0` (nodes 3–8).
-  The WSG 50 (`gripper_node`) and the FTM 75 (`ftm_node`) share `can1` in separate processes.
-  Processes may share a bus only with unique CAN IDs and with each process filtering its own IDs.
-- **Gripper:** the ROS gap is `jaw width − finger_offset_mm` (19.5 mm).
-- **FTM 75:** `ftm_node` publishes `/ftm/raw` and `/ftm/magnitude`, and `/ftm/wrench` and `/ftm/wrench_external` only when `calibration_matrix` is set in `ftm.yaml`.
-  The matrix is not in the repository yet.
+- **No streaming input:** no MoveIt Servo and no velocity control.
+- **CAN:** the arm is on `can0`; the gripper and the FTM 75 share `can1` in separate processes, each filtering its own IDs.
+- **FTM 75:** only raw counts until a confirmed `calibration_matrix` is in `ftm.yaml`.
 
 ## 8. The robot model
 
-- Kinematics, tool geometry, camera calibration (`lwa4p_description/config/camera_calibration.yaml`) and lab obstacles come from Tomas's `lwa4p_description`.
-  Read them from TF or the URDF; do not copy the numbers into our code.
-- Main frames: `world`, `arm_base_link`, `arm_tool0` (flange), `ftm_tool0`, `gripper_tcp`, `camera_link`, `camera_color_optical_frame`.
-- `gripper_tcp` is the IK tip of the `arm` group and the frame for grasp poses, 15 mm above the fingertips.
-- SRDF states: `home`, `work1`, `work2` for `arm`; `open`, `tube_15mm`, `closed` for `gripper`.
+- Read kinematics, geometry and calibration from TF or the URDF; do not copy the numbers.
+- MoveIt plans in `world`, the arm base; the mobile base stands still while the arm moves.
+- `gripper_tcp` is the IK tip and the frame of grasp poses, 15 mm above the fingertips.
 - Reach with the gripper pointing down is about 0.5 m at table height.
-- **Open questions** (changes go to Tomas through workflow 3):
-  the tool length differs by about 10 mm from Patrik Bakyta's 2018 diploma model;
-  whether `gripper_tcp` should move to the centre of the finger pads, 9.5 mm above the tips.
+- Open with upstream: the tool length (10 mm off the 2018 diploma model), moving `gripper_tcp` to the finger pads, and the camera calibration, about 30 mm off the newer one the AI team uses.
 
-## 9. Safety rules for agents
+## 9. Safety
 
-- **Never** run anything that talks to `can0` or `can1` (`bringup.launch.py`, `real.launch.py`, the driver, gripper and FTM nodes, `~/enable`, `test_move`, `gripper_cmd`) unless the user says the robot is ready and someone is at the E-stop.
-  `~/enable` alone moves every joint by ±0.5° (commutation check).
-- Do not raise velocity or acceleration limits unless asked (§7).
+- **Never** run anything that talks to `can0` or `can1` (`bringup.launch.py`, `real.launch.py`, `backend:=real`, the driver, gripper and FTM nodes, `~/enable`, `test_move`, `gripper_cmd`) unless the user says the robot is ready and someone is at the E-stop.
+- Do not raise velocity or acceleration limits unless asked.
 - Do not install system packages or use `sudo` without asking.
 
-## 10. Architecture and design rules
+## 10. Design rules
 
-- Interface decisions and open questions: [docs/manipulation_interface_consolidation.md](docs/manipulation_interface_consolidation.md).
-  Follow its `Agreed` items; do not implement `Open` items without a recorded decision.
-  Where a decision below is newer than the consolidation, the decision below wins (D10 and D11, 2026-11-15; actions and profiles, 2026-11-20).
-- Application architecture: Dmitrii's architecture sketch, with its busy worker policy (not published in this repository).
-  Ask Dmitrii before designing the command/runner layer, admission or worker behaviour.
-- Diagram: [docs/manipulation_architecture.txt](docs/manipulation_architecture.txt).
-- Proposed implementation (Viktor Budylin): [docs/manipulation_implementation_proposal.md](docs/manipulation_implementation_proposal.md).
-  It is a snapshot from the archived `manipulation-Simulation@478a2ec`; its file paths refer to that repository.
-  Where it and the consolidation differ, the consolidation wins.
-- How the first diagram compares with the real hardware: [docs/architecture_review.md](docs/architecture_review.md).
+Tasks: [TODO](docs/TODO.md).
+Decisions and who makes them: [consolidation](docs/manipulation_interface_consolidation.md).
+Next and dropped: [roadmap](docs/manipulation_skill_server/v2_roadmap.md).
+The server today: [architecture](docs/manipulation_skill_server/architecture.md).
 
-**Decisions:**
-
-- v1 exposes three actions: `GoToPosition`, `Grip`, `Release` (Dmitrii, 2026-11-20).
-  There are no `Pick` or `Place` actions; the AI team composes them from these.
-  The separate `MoveToNamed` action of 2026-11-15 is dropped; named poses go through `GoToPosition`.
-- **v1 has no force behaviour** (Dmitrii, 2026-11-15; replaces consolidation D10).
-  Guarded moves, release on contact and force thresholds come after v1: they need the FTM calibration matrix, tare before each approach and slow-profile-only motion.
-  The WSG 50's own grip force (`gripper_node` `max_effort`) is not FTM-based and may be used.
-- A `GoToPosition` goal holds either TCP-pose candidates or a `named_target`, exactly one of them; otherwise the result is `INVALID_GOAL` (Dmitrii, 2026-11-20).
-  With candidates, the server selects the best feasible plan found within one shared search-time budget.
-  A named target is a joint-space pose stored in our YAML, not in the BT; the BT refers to it only by name (replaces consolidation D11).
-  Tomas's SRDF states stay as they are; we do not edit his SRDF in `devel`.
-- v1 movement profiles are `PTP` (joint-space motion planned by MTC) and `LIN` (straight Cartesian line through MTC `CartesianPath`; the whole path or a failure) (Dmitrii, 2026-11-20).
-  No blending in v1: every `GoToPosition` ends at rest.
-- One worker serves all three actions, without a queue.
-  A request that arrives while it is busy is accepted and immediately aborted with outcome `BUSY`; it never runs.
-- The real robot runs Tomas's driver.
-  We do not write a parallel driver (a `ros2_control` hardware interface, `ros2_canopen`) in `devel`; new driver capabilities are requested from Tomas through workflow 3.
-  `ros2_control` exists only in simulation.
-- Navigation and perception belong to other teams; this repository consumes their poses and TF.
-- BehaviorTree.CPP and the BT XML belong to the AI team.
-  This team provides the ROS 2 actions and the failure enumeration.
-- The AI team adapts to our interface for now (2026-11-14); changes they need come later, through the consolidation.
-- The failure enumeration starts as a simplified draft of Viktor's proposal §7 and is settled at a team meeting; keep only codes that lead to a different reaction by the caller.
-- Work split for v1 (2026-11-15): Dmitrii designs the interface and the server and writes the three v1 actions; Viktor builds the Isaac Sim worlds and physics.
-- Tomas removed his example solutions on purpose.
-  Write our own; do not port the logic of `bin_pick.py` or `pick_tube.py`.
-- From Patrik Bakyta's diploma, models and measurements may be used with credit; his algorithms may not.
-
-**Design rules:**
-
-1. Skills talk to MoveIt, MTC, `/joint_states`, TF and the gripper abstraction.
-   They never call `controller_manager` services or require simulator services.
-2. MTC plans only inside `GoToPosition`.
-   The server adds no implicit pick or place sequences; `Grip` reports grasp evidence and the server monitors holding.
-   Keep the application layer free of ROS, with ROS, MoveIt and MTC behind adapters; message types are allowed (§4).
-3. Skills are ROS 2 actions with interfaces in a dedicated `*_interfaces` package.
-   Every accepted goal ends with a result carrying an outcome code.
-   Convert low-level errors to the enumeration in one place.
-4. Ownership of the planning scene is open (decision D06 in the consolidation).
-   Do not make the skill server the owner of world objects; a separate environment component may manage them later.
-   Attaching and detaching the held object belongs to the server.
-5. Manipulation plans in `world`, the arm base.
-   On the mobile robot, `world` hangs off the base TF tree and the base stays still during execution.
-6. MTC needs `ExecuteTaskSolutionCapability` in `move_group`.
-   Tomas's launch files do not enable it, so enable it in our own launch file.
-7. For straight moves, use MTC `CartesianPath`, not Pilz LIN; keep KDL as the IK solver (see `docs/architecture_review.md`).
-8. Check that a dependency has a Jazzy binary before adding it.
-
-Planned packages (names not final): `manipulation_interfaces` (the three actions, failure enumeration), `manipulation_skill_server` (skill server and MTC, C++), `manipulation_sim` (simulation gripper adapter), `lwa4p_bringup` (launch files and robot configuration).
+- Do not implement an open question without a recorded decision, and do not propose dropped items again.
+- Ask `dmitriiognev` or `yomvol` before changing the layers of the server, its runner or its worker.
+- Skills talk to MoveIt, MTC, `/joint_states`, TF and the gripper backend, never to `controller_manager` or simulator services.
+- MTC plans only inside `GoToPosition`; it needs `ExecuteTaskSolutionCapability` in `move_group`, which our launch files enable.
+- Straight moves use MTC `CartesianPath`, not Pilz LIN, and KDL stays the IK solver: the alternatives were no better in a prototype.
+- Named poses live in our YAML, not in the behaviour tree or the upstream SRDF.
+- No parallel driver for the real arm in `devel`; ask for new driver features upstream.
+- Do not port the logic of the removed upstream examples `bin_pick.py` and `pick_tube.py`: the team writes its own.
+- From Patrik Bakyta's diploma, use models and measurements with credit, not algorithms.

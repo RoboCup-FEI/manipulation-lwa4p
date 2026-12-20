@@ -21,7 +21,7 @@ One goal runs at a time: a goal of any action that arrives meanwhile ends with `
 - [GoToPosition][go]: validation, planning with MTC, plan selection, execution, limits.
 - [Grip and Release][gripper]: finger logic, the trajectory gripper backend, limits.
 - [Parameters][parameters].
-- [v2 roadmap][v2]: what v1 lacks against the architecture and the proposal, and what v2 should add.
+- [v2 roadmap][v2]: what comes next, what waits, what is dropped.
 
 ## Run locally
 
@@ -50,8 +50,8 @@ Execution with MTC is checked live, on mock hardware and the simulators.
 
 [interfaces]: ../manipulation_interfaces/README.md
 [bringup]: ../lwa4p_bringup/README.md
-[architecture]: docs/architecture.md
-[go]: docs/go_to_position.md
-[gripper]: docs/grip_release.md
-[parameters]: docs/parameters.md
-[v2]: docs/v2_roadmap.md
+[architecture]: ../../docs/manipulation_skill_server/architecture.md
+[go]: ../../docs/manipulation_skill_server/go_to_position.md
+[gripper]: ../../docs/manipulation_skill_server/grip_release.md
+[parameters]: ../../docs/manipulation_skill_server/parameters.md
+[v2]: ../../docs/manipulation_skill_server/v2_roadmap.md

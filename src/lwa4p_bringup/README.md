@@ -10,7 +10,7 @@ Launch files and robot configuration of the [manipulation skill server](../manip
 The named poses `home`, `work1` and `work2` equal the SRDF states of `lwa4p_moveit_config` on 2026-11-22; they are ours and may change independently of Tomas's SRDF.
 
 `Grip` and `Release` work only with `backend:=isaac` for now, where `gripper_controller` is a joint trajectory controller.
-On mock hardware and the real arm they end with `EXECUTION_FAILED` and nothing moves (see the [gripper limits](../manipulation_skill_server/docs/grip_release.md#known-limits) of the skill server).
+On mock hardware and the real arm they end with `EXECUTION_FAILED` and nothing moves (see the [gripper limits](../../docs/manipulation_skill_server/grip_release.md#known-limits) of the skill server).
 
 ## Launch
 

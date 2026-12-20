@@ -57,7 +57,7 @@ public:
   ///
   /// Parameters: `trajectory_gripper.joint_name` (required), `.action` (default
   /// "gripper_controller/follow_joint_trajectory"), `.speed_mps` (0.05) and `.empty_gap_m`
-  /// (0.003); their meaning is in docs/parameters.md.
+  /// (0.003); their meaning is in docs/manipulation_skill_server/parameters.md.
   /// @param node The node for the parameters, the action client, the subscription and logging.
   /// @param timing The waits and the stall detection.
   /// @throws std::invalid_argument if a parameter is missing, empty, not positive or not finite.

@@ -91,8 +91,8 @@ Unlike MTC's `Task::execute()`, it waits for `move_group` after a cancel request
 - The budget and a cancel request do not interrupt a planner call that already runs.
   IK ends within 0.5 s and OMPL within the candidate's share, but joint interpolation and `CartesianPath` always run to their end.
 
-[interfaces]: ../../manipulation_interfaces/README.md
+[interfaces]: ../../src/manipulation_interfaces/README.md
 [architecture]: architecture.md
-[core]: ../include/manipulation_skill_server/go_to_position.hpp
-[mtc]: ../include/manipulation_skill_server/mtc_motion_backend.hpp
-[executor]: ../include/manipulation_skill_server/task_solution_executor.hpp
+[core]: ../../src/manipulation_skill_server/include/manipulation_skill_server/go_to_position.hpp
+[mtc]: ../../src/manipulation_skill_server/include/manipulation_skill_server/mtc_motion_backend.hpp
+[executor]: ../../src/manipulation_skill_server/include/manipulation_skill_server/task_solution_executor.hpp

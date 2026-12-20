@@ -115,11 +115,11 @@ Wait until `move_group` has them before the first goal.
 
 [go]: go_to_position.md
 [gripper]: grip_release.md
-[runner]: ../include/manipulation_skill_server/busy_task_runner.hpp
-[motion]: ../include/manipulation_skill_server/motion_backend.hpp
-[gripper_backend]: ../include/manipulation_skill_server/gripper_backend.hpp
-[ros]: ../include/manipulation_skill_server/skill_server_ros.hpp
-[mtc]: ../include/manipulation_skill_server/mtc_motion_backend.hpp
-[executor]: ../include/manipulation_skill_server/task_solution_executor.hpp
-[trajectory_gripper]: ../include/manipulation_skill_server/trajectory_gripper_backend.hpp
-[polling]: ../include/manipulation_skill_server/polling.hpp
+[runner]: ../../src/manipulation_skill_server/include/manipulation_skill_server/busy_task_runner.hpp
+[motion]: ../../src/manipulation_skill_server/include/manipulation_skill_server/motion_backend.hpp
+[gripper_backend]: ../../src/manipulation_skill_server/include/manipulation_skill_server/gripper_backend.hpp
+[ros]: ../../src/manipulation_skill_server/include/manipulation_skill_server/skill_server_ros.hpp
+[mtc]: ../../src/manipulation_skill_server/include/manipulation_skill_server/mtc_motion_backend.hpp
+[executor]: ../../src/manipulation_skill_server/include/manipulation_skill_server/task_solution_executor.hpp
+[trajectory_gripper]: ../../src/manipulation_skill_server/include/manipulation_skill_server/trajectory_gripper_backend.hpp
+[polling]: ../../src/manipulation_skill_server/include/manipulation_skill_server/polling.hpp
