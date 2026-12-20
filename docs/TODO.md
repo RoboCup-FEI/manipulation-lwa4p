@@ -21,14 +21,16 @@ It runs in two containers: perception with the behaviour tree, and manipulation.
 3. [ ] **Interfaces only,** as a small commit of its own: the `Grip` fields `object_pose` and `object_size`, the code `OBJECT_LOST`, the message of the holding topic.
    `Dima-Kunyov` waits for exactly this; the adapter and the logic behind the interfaces follow in parallel.
    `dmitriiognev`
-4. [ ] **Gripper adapter:** one `GripperCommand` action on every backend ([roadmap](manipulation_skill_server/v2_roadmap.md#one-gripper-interface)).
-   `dmitriiognev`, `yomvol`
-5. [ ] **[Roadmap](manipulation_skill_server/v2_roadmap.md):** the holding state with `OBJECT_LOST`, the collision box of the held object, the width check of `Grip`.
-   `dmitriiognev`, `yomvol`
-6. [ ] **Demo containers:** the manipulation container and a compose file for both.
-   `docker/Dockerfile.jazzy_correct` and `docker/run_jazzy_hybrid.sh` exist, with Isaac Sim on the host.
+4. [ ] **Holding state** for the behaviour tree, with `OBJECT_LOST` ([roadmap](manipulation_skill_server/v2_roadmap.md#holding-state)).
    `dmitriiognev`
-7. [ ] **The whole chain** in Isaac Sim, then the video.
+5. [ ] **Attach the held object in MoveIt** as a collision box ([roadmap](manipulation_skill_server/v2_roadmap.md#held-object-in-the-planning-scene)).
+   `dmitriiognev`
+6. [ ] **One gripper interface:** an adapter that serves `GripperCommand` in Isaac Sim ([roadmap](manipulation_skill_server/v2_roadmap.md#one-gripper-interface)).
+   `yomvol`
+7. [ ] **Docker compose** for the demo: our container and the one of the AI team.
+   `docker/Dockerfile.jazzy_correct` and `docker/run_jazzy_hybrid.sh` exist, with Isaac Sim on the host.
+   `yomvol`
+8. [ ] **The whole chain** in Isaac Sim, then the video.
    The demo needs an observation pose, a place pose and a grip force.
 
 Alongside: run `DetectGrasps` on the four instruments of `medical` and record `object_proxy_size` (`meoranka`).
@@ -42,6 +44,10 @@ Alongside: run `DetectGrasps` on the four instruments of `medical` and record `o
 ## Backlog
 
 - `docs/manipulation_implementation_proposal.md` and `docs/manipulation_architecture.txt`: delete or update, as agreed with `yomvol`.
+- Grip force from the motor current in Isaac Sim.
+- Inverse kinematics: the singularity at joint 5, and other solvers.
+- Manipulation of small objects.
+- `Grip` checks the width of the object it holds.
 - The real arm: see the roadmap.
 - Remove `backend:=gazebo` from `lwa4p_bringup`.
 - Base and arm in one simulation: the navigation model has no arm and ours has no base.

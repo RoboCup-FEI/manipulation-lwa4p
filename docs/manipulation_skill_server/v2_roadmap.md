@@ -90,7 +90,7 @@ Do not build this before the problem shows up.
 | Whether `Grip` fails when the fingers stop at another width than `width_m` | Any stop above `empty_gap_m` is `SUCCESS`; the tolerance needs a measurement in Isaac Sim |
 | Other new outcome codes and result fields | Added when a caller needs to react differently |
 | What "safe to drive" means: a transport pose, a held object or both | Not finally decided; it blocks nothing |
-| Slower motion while holding, contract tests on mock hardware, another IK solver, the selection cost formula | Not discussed |
+| Slower motion while holding, contract tests on mock hardware, the selection cost formula | Not discussed |
 
 ## Backlog: the real arm
 
