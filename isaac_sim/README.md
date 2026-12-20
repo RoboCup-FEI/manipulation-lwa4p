@@ -19,9 +19,10 @@ isaac_sim/run.sh
       │    (simulation/scene.py)
       ├─ drives, joint friction, solver, collision approximation, contact materials,
       │    self-collision filter (simulation/robot_setup.py)
-      └─ OmniGraph: /clock + isaacsim.ros2.control (simulation/ros_bridge.py)
-           controller_manager inside Isaac Sim, stepped with the physics:
-           joint_state_broadcaster, arm_controller, gripper_controller
+      ├─ OmniGraph: /clock + isaacsim.ros2.control (simulation/ros_bridge.py)
+      │    controller_manager inside Isaac Sim, stepped with the physics:
+      │    joint_state_broadcaster, arm_controller, gripper_controller
+      └─ OmniGraph: wrist D435 colour, aligned depth, camera_info (simulation/camera.py)
 
 ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   (host Jazzy, or docker/run_jazzy_hybrid.sh)
       robot_state_publisher, controller spawner, move_group, RViz
@@ -40,6 +41,10 @@ ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   (host Jazzy, or dock
   The real column reaches down to the mounting surface (z −0.110), 4 mm into the lab table and 5 cm below the floor of the table world, which Tomas built around a shorter Gazebo collision mesh; without the filter PhysX throws the arm.
 - **`simulation/control_tree_fix.py`:** works around a bug in `isaacsim.ros2.control` 0.1.6 that drops `gripper_body_joint` from the URDF the extension builds for the controller manager.
   Remove it once NVIDIA fixes the extension; it warns when the extension version changes.
+- **Wrist camera:** `simulation/camera.py` puts a camera in `camera_color_optical_frame` and publishes the topics of `realsense2_camera` ([ROS interface](../src/manipulation_isaac_sim/README.md#ros-interface)); colour and depth come from one render, so the depth is aligned to colour.
+  The intrinsics are the real D435's at 640x480 from the lab rosbag; the simulated camera is a plain USD camera (square pixels, principal point in the centre, 0.1 % and a few pixels off), and the published `camera_info` states what it renders.
+  Tested (2026-12-10, RTX 3050 Laptop): about 7 Hz with `tick_rate: 12.5`; with the arm at joints [−0.058, −0.223, 0.721, 0.031, 2.176, −0.024] rad (the camera 0.4 m above the rack), `grasp_point_cv` with `config/grasp_point_cv_sim.yaml` finds all 8 caps of the rack tubes in the lab world, and through TF their positions lie within 1.1 mm (mean 0.6 mm) of their poses in the world SDF.
+  In the `home` pose the camera looks up and sees nothing: move the arm to look at the table first.
 
 ## Physics
 
@@ -148,6 +153,27 @@ ros2 topic pub --once /arm_controller/joint_trajectory trajectory_msgs/msg/Joint
 ```
 
 If RViz or Isaac Sim crash at start from the VS Code terminal (a snap), start them from a normal terminal.
+
+## Perception accuracy
+
+[`tools/check_perception.py`](tools/check_perception.py) measures how close the grasps of the perception's `DetectGrasps` (`/perception/detect_grasps`) are to the rack tubes of the lab world.
+It moves the arm to `scan_pose` with `GoToPosition`, asks for each of the 8 tubes by its place in the image, transforms the TCP of the best candidate to `world` and prints its XY distance to the tube axis in the world SDF.
+Z is not compared: the TCP is the grasp pose, 15 mm behind the fingertips, not the top of the cap.
+
+Run it on a fresh start of the lab world, because the tubes are free bodies:
+
+```bash
+# terminal 1: the simulator, as in Run above
+# terminal 2: MoveIt and the skill server
+ros2 launch lwa4p_bringup skill_server.launch.py backend:=isaac
+# terminal 3: the perception server, as in the perception README
+# terminal 4: this workspace and the perception workspace (perception_interfaces)
+source install/setup.bash
+source <perception workspace>/install/setup.bash
+python3 isaac_sim/tools/check_perception.py   # --no-move: keep the arm where it is
+```
+
+Tested (2026-12-13, RTX 3050 Laptop): two runs found all 8 tubes, XY error mean 4.0 and 2.8 mm, max 10.0 and 7.7 mm; the large errors fell on different tubes from run to run.
 
 ## Not yet
 
