@@ -49,6 +49,19 @@ ros2 launch grasp_point_cv grasp_point_cv.launch.py camera:=false
 ros2 bag play <bag_name> --loop
 ```
 
+## Run in Isaac Sim
+
+With the simulation running ([manipulation_isaac_sim](../manipulation_isaac_sim/README.md)), its wrist camera publishes the same topics as the real one.
+Start only the node, with the thresholds for the rendered images:
+
+```bash
+ros2 launch grasp_point_cv grasp_point_cv.launch.py camera:=false \
+  params_file:=$(ros2 pkg prefix grasp_point_cv)/share/grasp_point_cv/config/grasp_point_cv_sim.yaml
+```
+
+`config/grasp_point_cv_sim.yaml` lowers the Hough thresholds, because the rendered caps have softer edges than on the real camera; the other parameters keep their defaults.
+Point the camera at the objects first: in the `home` pose it looks up, past everything.
+
 ## Ask for candidates
 
 ```bash
