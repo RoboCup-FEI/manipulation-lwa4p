@@ -1,0 +1,21 @@
+# Open the fingers to at least a gap, at the current arm pose; Release never closes them.
+# Use it to let go of an object, or to open the fingers before an approach.
+# Fingers that are already as wide or wider do not move, and the result is SUCCESS.
+# The arm does not move.
+
+# Goal
+
+# The fingertip gap in metres; 0 = the server's open width.
+# Otherwise > 0 and not above the gripper's maximum gap, else INVALID_GOAL.
+# Before an approach, a grasp candidate's opening fits here, e.g. perception's `gap_m`.
+float64 width_m
+---
+# Result
+
+# SUCCESS: the fingers are at least as wide as the gap.
+# EXECUTION_FAILED: the fingers stopped before the gap, the gripper reported an error
+# or did not finish in time.
+# CANCELED: the fingers stopped where they were.
+Outcome outcome
+---
+# Feedback: none in v1.

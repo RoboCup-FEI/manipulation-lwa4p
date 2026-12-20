@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "rclcpp/exceptions/exceptions.hpp"
 #include "rclcpp/node.hpp"
 
 namespace manipulation_skill_server
@@ -27,7 +28,7 @@ T parameter(rclcpp::Node & node, const std::string & name, const T & default_val
 }
 
 /// @brief Reads a parameter that has no sensible default.
-/// @param node The node; it must declare its parameter overrides automatically.
+/// @param node The node.
 /// @param name The parameter name.
 /// @return The parameter value.
 /// @throws std::invalid_argument if the parameter is not set.
@@ -35,10 +36,14 @@ T parameter(rclcpp::Node & node, const std::string & name, const T & default_val
 template<typename T>
 T required_parameter(rclcpp::Node & node, const std::string & name)
 {
-  if (!node.has_parameter(name)) {
+  if (node.has_parameter(name)) {
+    return node.get_parameter(name).get_value<T>();
+  }
+  try {
+    return node.declare_parameter<T>(name);
+  } catch (const rclcpp::exceptions::UninitializedStaticallyTypedParameterException &) {
     throw std::invalid_argument("the required parameter " + name + " is not set");
   }
-  return node.get_parameter(name).get_value<T>();
 }
 
 }  // namespace manipulation_skill_server

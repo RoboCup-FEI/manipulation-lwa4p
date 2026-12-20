@@ -1,4 +1,4 @@
-# The skill server on the LWA 4P. Parameters: manipulation_skill_server/README.md.
+# The skill server on the LWA 4P. Parameters: docs/manipulation_skill_server/parameters.md.
 # The planning budget and the selection weights keep their defaults.
 skill_server:
   ros__parameters:
@@ -12,9 +12,18 @@ skill_server:
     # joint ranges (34.2 rad): 0.0003 is about 0.01 rad, as joint interpolation does. MoveIt's
     # default 0.005 (0.17 rad) skips thin obstacles; MoveIt then rejected 10 of 33 OMPL paths in
     # the lab scene (2026-11-22). move_group keeps its own setting.
+    # The planner is named here, not left to MoveIt's default for a group without one, so a
+    # planning configuration added to lwa4p_moveit_config cannot change it unnoticed. The
+    # profile repeats the values of moveit_configs_utils' ompl_defaults.yaml.
     ompl:
       arm:
+        default_planner_config: RRTConnect
         longest_valid_segment_fraction: 0.0003
+      planner_configs:
+        RRTConnect:
+          type: geometric::RRTConnect
+          # Longest motion added to a tree; 0 lets OMPL derive it from the joint ranges.
+          range: 0.0
 
     # Joint-space poses a GoToPosition goal can name in named_target.
     # home, work1 and work2 equal the SRDF states of the same names in lwa4p_moveit_config
@@ -28,3 +37,20 @@ skill_server:
       # The wrist camera 0.4 m above the tube rack, looking down at all 8 caps
       # (checked in Isaac Sim's lab world, 2026-12-10).
       scan_pose: [-0.058, -0.223, 0.721, 0.031, 2.176, -0.024]
+
+    # The WSG 50 with Tomas's fingers. The values match lwa4p_driver's gripper_node
+    # (config/gripper.yaml: default 35 N, open 85 mm; force range 5..80 N) and the model
+    # (wsg50.urdf.xacro: gap_max 89.5 mm).
+    gripper:
+      max_gap_m: 0.0895
+      open_gap_m: 0.085
+      force_range_n: [5.0, 80.0]
+      default_force_n: 35.0
+      # Equal to the goal tolerance of gripper_joint in Isaac's gripper_controller.
+      gap_tolerance_m: 0.002
+
+    # The gripper backend. Isaac Sim: gripper_controller is a JointTrajectoryController on
+    # gripper_joint. Not on mock hardware (GripperActionController) or the real arm
+    # (gripper_node): there Grip and Release end with EXECUTION_FAILED, nothing moves.
+    trajectory_gripper:
+      joint_name: gripper_joint

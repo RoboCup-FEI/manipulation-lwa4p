@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Hybrid setup: the ROS side in Tomas's lwa4p:jazzy image, Isaac Sim (isaac_sim/run.sh)
+# Hybrid setup: the ROS side in the team image lwa4p:jazzy (docker/Dockerfile.jazzy_correct:
+# Tomas's packages plus the dependencies of our packages), Isaac Sim (isaac_sim/run.sh)
 # natively on a host without its own ROS installation. Team file, not part of Tomas's main.
 #
 # The same container as docker/run_jazzy.sh (sources read-only, X11, host network and IPC),
@@ -14,7 +15,8 @@
 #     so the paths inside the files are valid on the host too. ISAAC_INERTIALS=urdf keeps
 #     the arm masses of Tomas's model (make_isaac_urdf --inertials, default datasheet).
 #
-# Usage (build the image first: docker build -f docker/Dockerfile.jazzy -t lwa4p:jazzy .):
+# Usage (build the image first, from the repository root:
+#   docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .):
 #   docker/run_jazzy_hybrid.sh                 # interactive shell
 #   docker/run_jazzy_hybrid.sh ros2 launch manipulation_isaac_sim isaac_moveit.launch.py
 #   docker exec -it lwa4p_jazzy_hybrid bash    # another shell in the running container

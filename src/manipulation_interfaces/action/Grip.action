@@ -1,0 +1,23 @@
+# Close the gripper on an object at the current arm pose and confirm that it holds the object.
+# The arm does not move. Open the fingers wider than `width_m` first (Release);
+# fingers that are already narrower do not move, and the result is GRIP_FAILED.
+
+# Goal
+
+# The expected width of the object between the fingertips, in metres, > 0.
+# A grasp candidate's object width fits here, e.g. perception's `contact_span_m`.
+float64 width_m
+
+# The gripping force in newtons; 0 = the server's default.
+# Otherwise within the gripper's range from the server configuration, else INVALID_GOAL.
+float64 max_force_n
+---
+# Result
+
+# SUCCESS: the fingers stopped on an object, which the gripper now holds.
+# GRIP_FAILED: the fingers closed without stopping on an object.
+# EXECUTION_FAILED: the gripper reported an error or did not finish in time.
+# CANCELED: the fingers stopped where they were; the object may or may not be held.
+Outcome outcome
+---
+# Feedback: none in v1.

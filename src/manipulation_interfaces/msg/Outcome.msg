@@ -1,7 +1,7 @@
 # How an action ended. Every accepted goal gets one, whatever its action status.
 # The status agrees with the code: SUCCEEDED with SUCCESS, CANCELED with CANCELED,
 # ABORTED with every other code.
-# Draft values (Viktor's proposal section 7.2, simplified); the team settles the final list.
+# A code is added when a caller needs to react to it differently.
 
 uint8 SUCCESS=0
 

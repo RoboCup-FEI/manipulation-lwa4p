@@ -75,8 +75,8 @@ def test_moveit_arm_execution_matches_the_real_robot():
     """
     The arm and the execution settings are the real robot's.
 
-    The gripper differs until the simulation gripper adapter is decided (D09): the real
-    gripper_node serves GripperCommand, Isaac Sim a trajectory controller on gripper_joint.
+    The gripper differs: the real gripper_node serves GripperCommand, Isaac Sim a trajectory
+    controller on gripper_joint.
     """
     ours = load_yaml(share('manipulation_isaac_sim', 'config', 'moveit_controllers.yaml'))
     real = load_yaml(share('lwa4p_moveit_config', 'config', 'moveit_controllers.yaml'))
