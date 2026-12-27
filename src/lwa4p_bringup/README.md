@@ -5,10 +5,13 @@ Launch files and robot configuration of the [manipulation skill server](../manip
 | File | Contents |
 | --- | --- |
 | `launch/skill_server.launch.py` | A backend with MoveIt, and the skill server |
-| `config/skill_server.yaml` | The MoveIt group, the TCP frame (`gripper_tcp`), the named poses and the OMPL collision-check step of the LWA 4P |
+| `config/skill_server.yaml` | The MoveIt group, the TCP frame (`gripper_tcp`), the named poses, the OMPL collision-check step and the WSG 50 gripper of the LWA 4P |
 
 The named poses `home`, `work1` and `work2` equal the SRDF states of `lwa4p_moveit_config` on 2026-11-22; they are ours and may change independently of Tomas's SRDF.
 `scan_pose` puts the wrist camera 0.4 m above the tube rack in the lab world, looking down at all 8 caps.
+
+`Grip` and `Release` work only with `backend:=isaac` for now, where `gripper_controller` is a joint trajectory controller.
+On mock hardware and the real arm they end with `EXECUTION_FAILED` and nothing moves (see the [gripper limits](../../docs/manipulation_skill_server/grip_release.md#known-limits) of the skill server).
 
 ## Launch
 
@@ -50,6 +53,14 @@ ros2 action send_goal /go_to_position manipulation_interfaces/action/GoToPositio
 ros2 action send_goal /go_to_position manipulation_interfaces/action/GoToPosition \
   "{profile: 1, candidates: [{id: a, quality: .nan, tcp_pose: {header: {frame_id: gripper_tcp},
     pose: {position: {z: 0.05}, orientation: {w: 1.0}}}}]}"
+```
+
+Gripper goals (Isaac Sim; widths in metres):
+
+```bash
+ros2 action send_goal /release manipulation_interfaces/action/Release "{width_m: 0.0}"   # open to 85 mm
+ros2 action send_goal /grip manipulation_interfaces/action/Grip "{width_m: 0.03}"        # GRIP_FAILED without an object
+ros2 action send_goal /release manipulation_interfaces/action/Release "{width_m: 0.05}"  # open to 50 mm
 ```
 
 `LIN` cannot start in a wrist singularity (joint 5 at 0), which `home`, `work1` and `work2` are: the `PTP` goal leaves it first.

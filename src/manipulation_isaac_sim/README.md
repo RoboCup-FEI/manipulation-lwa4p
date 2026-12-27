@@ -33,7 +33,7 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 - `config/link_inertials.yaml`: the link masses and their mass models, with sources (the camera: Intel's 72 g): SCHUNK's LWA 4P manual (12 kg without the base) and ERB manual (3.9 and 1.8 kg per module); the split of the remaining 2.4 kg and of the ERB 115 is estimated as in [`DaverSVK/ARM_simulation`](https://github.com/DaverSVK/ARM_simulation).
 - `config/isaac_controllers.yaml`: the controllers of the controller manager inside Isaac Sim, under the names MoveIt uses on every backend.
 - `config/moveit_controllers.yaml`: the arm and the execution settings are the real robot's (`lwa4p_moveit_config`; a test fails when Tomas changes them).
-  The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller, and the simulation gripper adapter is open (D09).
+  The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller.
 - `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table` (default `lab`) as `isaac_sim/run.sh --world`.
 
 ### ROS interface
