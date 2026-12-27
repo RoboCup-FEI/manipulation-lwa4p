@@ -33,7 +33,7 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 - `config/link_inertials.yaml`: the link masses and their mass models, with sources (the camera: Intel's 72 g): SCHUNK's LWA 4P manual (12 kg without the base) and ERB manual (3.9 and 1.8 kg per module); the split of the remaining 2.4 kg and of the ERB 115 is estimated as in [`DaverSVK/ARM_simulation`](https://github.com/DaverSVK/ARM_simulation).
 - `config/isaac_controllers.yaml`: the controllers of the controller manager inside Isaac Sim, under the names MoveIt uses on every backend.
 - `config/moveit_controllers.yaml`: the arm and the execution settings are the real robot's (`lwa4p_moveit_config`; a test fails when Tomas changes them).
-  The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller, and the simulation gripper adapter is open (D09).
+  The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller.
 - `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table` (default `lab`) as `isaac_sim/run.sh --world`.
 
 ### ROS interface
@@ -45,8 +45,12 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory` | Isaac Sim |
 | `/gripper_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory`, joint `gripper_joint` (fingertip gap) | Isaac Sim |
 | `/robot_description`, TF | | `robot_state_publisher` |
+| `/camera/camera/color/image_raw` | `sensor_msgs/Image`, `rgb8`, 640x480 | Isaac Sim: the wrist D435 ([`isaac_sim/simulation/camera.py`](../../isaac_sim/simulation/camera.py)) |
+| `/camera/camera/aligned_depth_to_color/image_raw` | `sensor_msgs/Image`, `32FC1` in metres, aligned to colour | Isaac Sim |
+| `/camera/camera/color/camera_info` | `sensor_msgs/CameraInfo` | Isaac Sim |
 
-Not yet: the camera topics, the FTM wrench, object poses.
+The camera topics have the names and the frame (`camera_color_optical_frame`) of `realsense2_camera` on the real robot; their settings are in `camera` of [`isaac_sim/config/sim.yaml`](../../isaac_sim/config/sim.yaml).
+Not yet: the FTM wrench, object poses.
 
 ## Build
 

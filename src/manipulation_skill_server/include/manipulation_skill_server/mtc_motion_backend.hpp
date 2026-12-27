@@ -1,7 +1,9 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,6 +17,7 @@
 #include "moveit/task_constructor/solvers/planner_interface.h"
 #include "moveit/task_constructor/task.h"
 #include "moveit_msgs/srv/get_planning_scene.hpp"
+#include "moveit_task_constructor_msgs/msg/solution.hpp"
 #include "rclcpp/node.hpp"
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
@@ -22,16 +25,29 @@
 namespace manipulation_skill_server
 {
 
+/// @brief Finds why the trajectory of an MTC solution must not be executed.
+///
+/// Checks every motion segment, a sub-trajectory with joints: it has a point, its positions
+/// are finite and match its joints, and its time neither runs backwards nor stands still while
+/// a joint moves, as in a trajectory whose time parameterization failed. A segment of one point
+/// is a motion to where the arm already is. A solution without a motion segment fails.
+/// @param solution The solution as `move_group` would execute it.
+/// @return Why the solution must not be executed; nothing if it may be.
+std::optional<std::string> find_trajectory_error(
+  const moveit_task_constructor_msgs::msg::Solution & solution);
+
 /// @brief Plans with the MoveIt Task Constructor (MTC) and executes through `move_group`.
 ///
 /// Every plan is one MTC task: the start state, then one motion of the arm group. The start
-/// state is the planning scene of `move_group`, fetched once per goal for all its candidates.
+/// state is the planning scene of `move_group`, fetched once per goal for all its candidates;
+/// if MoveIt cannot apply all of it, for example an object in an unknown frame, there is no plan.
 /// A joint-space (`PTP`) motion tries joint interpolation first (the shortest joint path) and
 /// the planning pipeline (OMPL by default) where interpolation fails. To a TCP pose, it plans
 /// to several inverse kinematics (IK) solutions and keeps the shortest motion, because the
 /// first IK solution can be a far elbow or wrist flip. A `LIN` motion moves the TCP along a
 /// straight line (`CartesianPath`), the whole line or nothing.
-/// The motion cost is the joint-space path length.
+/// The motion cost is the joint-space path length. Of the plans to one target, the cheapest
+/// whose trajectory passes `find_trajectory_error` is kept.
 /// A cancel request is checked while waiting for the planning scene and the transforms, between
 /// candidates and between MTC planning steps; it does not interrupt a planner call that already
 /// runs. Such a call ends by its own limit: the IK search after at most 0.5 s, the planning
@@ -66,18 +82,17 @@ public:
   /// candidate does not use goes to the candidates after it. The message lists every
   /// candidate without a plan and why.
   PlanResult plan_to_candidates(
-    const std::vector<TcpCandidate> & candidates, MotionProfile profile,
-    std::chrono::duration<double> budget, const CancellationToken & cancellation) override;
+    const std::vector<TcpCandidate> & candidates, std::uint8_t profile,
+    std::chrono::duration<double> budget, const CancelCheck & canceled) override;
 
   PlanResult plan_to_joints(
     const JointTarget & target, std::chrono::duration<double> budget,
-    const CancellationToken & cancellation) override;
+    const CancelCheck & canceled) override;
 
   /// @brief Executes the motion with `TaskSolutionExecutor`.
   /// @throws std::runtime_error if `move_group` does not finish the motion or ROS shuts
   ///   down during it: then the arm may still move.
-  ExecutionResult execute(
-    const PlannedMotion & motion, const CancellationToken & cancellation) override;
+  Outcome execute(const PlannedMotion & motion, const CancelCheck & canceled) override;
 
 private:
   using TaskPtr = std::unique_ptr<moveit::task_constructor::Task>;
@@ -92,16 +107,18 @@ private:
     const std::string & name, const planning_scene::PlanningScenePtr & scene,
     const geometry_msgs::msg::PoseStamped & target) const;
 
-  // Null after the deadline or a cancel request.
+  // Null after the deadline, a cancel request, or a scene MoveIt could not apply completely;
+  // `failure` then says which.
   planning_scene::PlanningScenePtr current_scene(
-    std::chrono::steady_clock::time_point deadline, const CancellationToken & cancellation) const;
+    std::chrono::steady_clock::time_point deadline, const CancelCheck & canceled,
+    std::string & failure) const;
   geometry_msgs::msg::PoseStamped to_model_frame(
-    const StampedPose & pose, std::chrono::steady_clock::time_point wait_until_time,
-    const CancellationToken & cancellation) const;
+    const geometry_msgs::msg::PoseStamped & pose,
+    std::chrono::steady_clock::time_point wait_until_time, const CancelCheck & canceled) const;
 
   PlanResult plan(
     TaskPtr task, const std::string & candidate_id, std::chrono::duration<double> budget,
-    const CancellationToken & cancellation) const;
+    const CancelCheck & canceled) const;
 
   rclcpp::Node::SharedPtr node_;
   std::string arm_group_;

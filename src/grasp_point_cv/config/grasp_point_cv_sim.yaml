@@ -1,0 +1,9 @@
+# Isaac Sim (isaac_sim/simulation/camera.py): the rendered caps have softer edges and less
+# contrast to the table than on the real D435, so HoughCircles needs lower thresholds.
+# Measured in the lab world (2026-12-08): 0 circles at 100/60, every visible cap at 60/40.
+# The other parameters keep the node's defaults, the values of grasp_point_cv.yaml.
+grasp_point_cv:
+  ros__parameters:
+    hough:
+      canny_threshold: 60.0
+      accumulator_threshold: 40.0

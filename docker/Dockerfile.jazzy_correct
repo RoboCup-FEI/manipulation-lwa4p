@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# Team image, independent of Tomas's Dockerfile.jazzy: ROS 2 Jazzy + MoveIt 2 + Gazebo Harmonic
+# for the LWA 4P workspace (Ubuntu 24.04), plus the dependencies of our packages, which rosdep
+# resolves from every package.xml in src/, as CI does.
+# Build from the repository root; rebuild when a package.xml gains a dependency:
+#   docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .
+#   docker/run_jazzy_hybrid.sh
+FROM osrf/ros:jazzy-desktop-full
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-moveit ros-jazzy-moveit-ros-perception \
+      ros-jazzy-ros2-control ros-jazzy-ros2-controllers ros-jazzy-gripper-controllers \
+      ros-jazzy-gz-ros2-control ros-jazzy-ros-gz \
+      ros-jazzy-xacro ros-jazzy-joint-state-publisher ros-jazzy-joint-state-publisher-gui \
+      python3-can python3-numpy python3-pip can-utils \
+    && pip3 install --break-system-packages canopen
+
+# the workspace sources are mounted at /ws/src; build/install stay inside the container
+WORKDIR /ws
+RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc \
+ && echo "[ -f /ws/install/setup.bash ] && source /ws/install/setup.bash" >> /root/.bashrc \
+ && echo "export RMW_IMPLEMENTATION=rmw_fastrtps_cpp" >> /root/.bashrc
+
+# src/ is mounted only for this step, never copied into the image. apt-get update again: the
+# first step's layer stays cached, and its package lists go stale when the ROS repository syncs.
+RUN --mount=type=bind,source=src,target=/tmp/src \
+    apt-get update \
+    && rosdep update --rosdistro jazzy \
+    && rosdep install --from-paths /tmp/src --ignore-src -y --rosdistro jazzy \
+    && rm -rf /var/lib/apt/lists/*

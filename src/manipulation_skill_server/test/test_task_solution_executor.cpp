@@ -24,12 +24,14 @@ using Clock = std::chrono::steady_clock;
 using ExecuteTaskSolution = moveit_task_constructor_msgs::action::ExecuteTaskSolution;
 using ServerGoalHandle = rclcpp_action::ServerGoalHandle<ExecuteTaskSolution>;
 
-class Cancellation : public CancellationToken
+struct Cancellation
 {
-public:
-  bool cancel_requested() const override {return requested.load();}
-
   std::atomic<bool> requested{false};
+
+  CancelCheck check()
+  {
+    return [this]() {return requested.load();};
+  }
 };
 
 /// What the fake move_group does with a goal.
@@ -146,10 +148,10 @@ protected:
     move_group_ = std::make_unique<FakeMoveGroup>(node_, behaviour);
   }
 
-  ExecutionResult execute(ExecutionTimeouts timeouts)
+  Outcome execute(ExecutionTimeouts timeouts)
   {
     TaskSolutionExecutor executor(node_, timeouts);
-    return executor.execute(moveit_task_constructor_msgs::msg::Solution(), cancellation_);
+    return executor.execute(moveit_task_constructor_msgs::msg::Solution(), cancellation_.check());
   }
 
   /// Requests cancellation from another thread after `delay`, as the action server does.
@@ -179,9 +181,9 @@ TEST_F(TaskSolutionExecutorTest, SucceedsWhenMoveGroupFinishesTheMotion)
   behaviour.motion = 100ms;
   start_move_group(behaviour);
 
-  const ExecutionResult result = execute({1s, 5s});
+  const Outcome result = execute({1s, 5s});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Succeeded) << result.message;
+  EXPECT_EQ(result.code, Outcome::SUCCESS) << result.message;
   EXPECT_EQ(move_group_->goals, 1);
   EXPECT_EQ(move_group_->cancels, 0);
 }
@@ -193,9 +195,9 @@ TEST_F(TaskSolutionExecutorTest, AbortedMotionFails)
   behaviour.succeeds = false;
   start_move_group(behaviour);
 
-  const ExecutionResult result = execute({1s, 5s});
+  const Outcome result = execute({1s, 5s});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Failed);
+  EXPECT_EQ(result.code, Outcome::EXECUTION_FAILED);
   EXPECT_NE(result.message.find("aborted"), std::string::npos) << result.message;
 }
 
@@ -205,19 +207,19 @@ TEST_F(TaskSolutionExecutorTest, RejectedMotionFails)
   behaviour.accept = false;
   start_move_group(behaviour);
 
-  const ExecutionResult result = execute({1s, 5s});
+  const Outcome result = execute({1s, 5s});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Failed);
+  EXPECT_EQ(result.code, Outcome::EXECUTION_FAILED);
   EXPECT_NE(result.message.find("rejected"), std::string::npos) << result.message;
 }
 
 TEST_F(TaskSolutionExecutorTest, MissingMoveGroupFailsAfterTheAnswerTimeout)
 {
   const auto start = Clock::now();
-  const ExecutionResult result = execute({300ms, 5s});
+  const Outcome result = execute({300ms, 5s});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Failed);
-  EXPECT_NE(result.message.find("ExecuteTaskSolutionCapability"), std::string::npos);
+  EXPECT_EQ(result.code, Outcome::EXECUTION_FAILED);
+  EXPECT_NE(result.message.find("execute_task_solution"), std::string::npos);
   EXPECT_LT(seconds_since(start), 2.0);
 }
 
@@ -225,10 +227,10 @@ TEST_F(TaskSolutionExecutorTest, CancelWhileWaitingForMoveGroupSendsNoMotion)
 {
   std::thread canceler = cancel_after(200ms);
   const auto start = Clock::now();
-  const ExecutionResult result = execute({5s, 5s});
+  const Outcome result = execute({5s, 5s});
   canceler.join();
 
-  EXPECT_EQ(result.status, ExecutionStatus::Canceled);
+  EXPECT_EQ(result.code, Outcome::CANCELED);
   EXPECT_NE(result.message.find("before the motion"), std::string::npos) << result.message;
   EXPECT_LT(seconds_since(start), 2.0) << "the wait for move_group ignored the cancel request";
 }
@@ -240,9 +242,9 @@ TEST_F(TaskSolutionExecutorTest, CancelBeforeSendingSendsNoMotion)
   start_move_group(behaviour);
   cancellation_.requested = true;
 
-  const ExecutionResult result = execute({1s, 5s});
+  const Outcome result = execute({1s, 5s});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Canceled);
+  EXPECT_EQ(result.code, Outcome::CANCELED);
   EXPECT_EQ(move_group_->goals, 0);
 }
 
@@ -255,10 +257,10 @@ TEST_F(TaskSolutionExecutorTest, CancelDuringTheMotionWaitsUntilTheArmStops)
 
   std::thread canceler = cancel_after(200ms);
   const auto start = Clock::now();
-  const ExecutionResult result = execute({2s, 5s});
+  const Outcome result = execute({2s, 5s});
   canceler.join();
 
-  EXPECT_EQ(result.status, ExecutionStatus::Canceled) << result.message;
+  EXPECT_EQ(result.code, Outcome::CANCELED) << result.message;
   EXPECT_EQ(move_group_->cancels, 1);
   EXPECT_GE(seconds_since(start), 0.45) << "returned before move_group reported the stop";
   EXPECT_LT(seconds_since(start), 3.0);
@@ -271,9 +273,9 @@ TEST_F(TaskSolutionExecutorTest, MotionOverItsPlannedDurationIsStoppedAndFails)
   behaviour.stop = 300ms;
   start_move_group(behaviour);
 
-  const ExecutionResult result = execute({2s, 200ms});
+  const Outcome result = execute({2s, 200ms});
 
-  EXPECT_EQ(result.status, ExecutionStatus::Failed) << result.message;
+  EXPECT_EQ(result.code, Outcome::EXECUTION_FAILED) << result.message;
   EXPECT_NE(result.message.find("in time"), std::string::npos) << result.message;
   EXPECT_EQ(move_group_->cancels, 1);
 }

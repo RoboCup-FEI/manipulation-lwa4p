@@ -6,6 +6,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(control_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(manipulation_interfaces REQUIRED)
 find_package(moveit_core REQUIRED)
@@ -15,32 +16,38 @@ find_package(moveit_task_constructor_core REQUIRED)
 find_package(moveit_task_constructor_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(Threads REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 
-# The core without ROS: tasks, runner and backend interfaces. Its tests link only this.
+# The core without rclcpp: the three actions, the runner and the backend interfaces, on the
+# message types of manipulation_interfaces. Its tests link only this.
 add_library(${PROJECT_NAME}_core STATIC
   src/busy_task_runner.cpp
-  src/go_to_position_task.cpp
-  src/named_pose_table.cpp
+  src/go_to_position.cpp
+  src/grip.cpp
+  src/gripper_settings.cpp
+  src/release.cpp
 )
 target_compile_features(${PROJECT_NAME}_core PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
-target_link_libraries(${PROJECT_NAME}_core PUBLIC Threads::Threads)
+target_link_libraries(${PROJECT_NAME}_core PUBLIC
+  ${manipulation_interfaces_TARGETS}
+  Threads::Threads
+)
 set_target_properties(${PROJECT_NAME}_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The ROS layer: parameters, the action server and message conversions, without logic.
+# The ROS layer: parameters and the action servers, without logic.
 add_library(${PROJECT_NAME}_ros STATIC
-  src/conversions.cpp
   src/skill_server_ros.cpp
 )
 target_link_libraries(${PROJECT_NAME}_ros PUBLIC
   ${PROJECT_NAME}_core
-  ${manipulation_interfaces_TARGETS}
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
 )
@@ -67,8 +74,23 @@ target_link_libraries(${PROJECT_NAME}_mtc PUBLIC
 )
 set_target_properties(${PROJECT_NAME}_mtc PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# The gripper backend on a JointTrajectoryController (Isaac Sim).
+add_library(${PROJECT_NAME}_gripper STATIC
+  src/trajectory_gripper_backend.cpp
+)
+target_link_libraries(${PROJECT_NAME}_gripper PUBLIC
+  ${PROJECT_NAME}_core
+  ${control_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${trajectory_msgs_TARGETS}
+  rclcpp::rclcpp
+  rclcpp_action::rclcpp_action
+)
+set_target_properties(${PROJECT_NAME}_gripper PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_executable(skill_server_node src/skill_server_node.cpp)
-target_link_libraries(skill_server_node ${PROJECT_NAME}_ros ${PROJECT_NAME}_mtc)
+target_link_libraries(skill_server_node
+  ${PROJECT_NAME}_ros ${PROJECT_NAME}_mtc ${PROJECT_NAME}_gripper)
 install(TARGETS skill_server_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -85,19 +107,35 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   foreach(test_name
       test_busy_task_runner
-      test_go_to_position_task
-      test_named_pose_table)
+      test_go_to_position
+      test_grip
+      test_gripper_settings
+      test_release)
     ament_add_gtest(${test_name} test/${test_name}.cpp)
     target_link_libraries(${test_name} ${PROJECT_NAME}_core)
   endforeach()
-  foreach(test_name
-      test_conversions
-      test_skill_server_ros)
-    ament_add_gtest(${test_name} test/${test_name}.cpp TIMEOUT 120)
-    target_link_libraries(${test_name} ${PROJECT_NAME}_ros)
-  endforeach()
+  ament_add_gtest(test_skill_server_ros test/test_skill_server_ros.cpp TIMEOUT 120)
+  target_link_libraries(test_skill_server_ros ${PROJECT_NAME}_ros)
   ament_add_gtest(test_task_solution_executor test/test_task_solution_executor.cpp TIMEOUT 120)
   target_link_libraries(test_task_solution_executor ${PROJECT_NAME}_mtc)
+
+  # The MoveIt parameters of the LWA 4P, as skill_server.launch.py builds them. Written at
+  # every build, so the test always plans with the current robot model.
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(moveit_parameters_file ${CMAKE_CURRENT_BINARY_DIR}/test_moveit_parameters.yaml)
+  add_custom_target(test_moveit_parameters ALL
+    COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/write_moveit_parameters.py ${moveit_parameters_file}
+    BYPRODUCTS ${moveit_parameters_file}
+    COMMENT "Writing the MoveIt parameters of the LWA 4P for test_mtc_motion_backend")
+  ament_add_gtest(test_mtc_motion_backend test/test_mtc_motion_backend.cpp TIMEOUT 300)
+  target_link_libraries(test_mtc_motion_backend ${PROJECT_NAME}_mtc)
+  target_compile_definitions(test_mtc_motion_backend PRIVATE
+    MOVEIT_PARAMETERS_FILE="${moveit_parameters_file}")
+  add_dependencies(test_mtc_motion_backend test_moveit_parameters)
+  ament_add_gtest(
+    test_trajectory_gripper_backend test/test_trajectory_gripper_backend.cpp TIMEOUT 120)
+  target_link_libraries(test_trajectory_gripper_backend ${PROJECT_NAME}_gripper)
 endif()
 
 ament_package()
