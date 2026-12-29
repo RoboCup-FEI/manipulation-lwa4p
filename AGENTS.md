@@ -94,7 +94,7 @@ Mock hardware is for tests without physics.
 We do not use Gazebo.
 
 - Everything above the action level works unchanged on every backend: `arm_controller/follow_joint_trajectory`, `gripper_controller/gripper_cmd`, `/joint_states`, TF.
-  In Isaac Sim the gripper is still a trajectory controller; the [roadmap](docs/manipulation_skill_server/v2_roadmap.md#one-gripper-interface) adds an adapter.
+  In Isaac Sim an adapter serves the gripper action ([its meaning](docs/manipulation_skill_server/grip_release.md#gripper-backend)).
 - Isaac Sim uses the real robot's model and ROS names, real physics without the upstream Gazebo workarounds, and no private `ros2_control` API.
 - Reuse the physics, import and camera code of [`DaverSVK/ARM_simulation`](https://github.com/DaverSVK/ARM_simulation), made for this team, and credit it.
 

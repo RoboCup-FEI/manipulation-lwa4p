@@ -4,7 +4,7 @@ The skill server of the manipulation subsystem: it executes `GoToPosition`, `Gri
 It knows no robot; the LWA 4P configuration and launch files are in [`lwa4p_bringup`][bringup].
 
 **Status:** `GoToPosition` works on mock hardware, Gazebo and Isaac Sim: named targets, and TCP candidates with `PTP` and `LIN`.
-`Grip` and `Release` work in Isaac Sim only.
+`Grip` and `Release` work in Isaac Sim; on mock hardware `Release` works and `Grip` finds no object.
 The launch for the real arm is ready but not yet tested on it.
 
 | Action | Does |
@@ -19,7 +19,7 @@ One goal runs at a time: a goal of any action that arrives meanwhile ends with `
 
 - [Architecture][architecture]: layers, threads, goal lifecycle, errors, shutdown.
 - [GoToPosition][go]: validation, planning with MTC, plan selection, execution, limits.
-- [Grip and Release][gripper]: finger logic, the trajectory gripper backend, limits.
+- [Grip and Release][gripper]: finger logic, the gripper backend, limits.
 - [Parameters][parameters].
 - [v2 roadmap][v2]: what comes next, what waits, what is dropped.
 
@@ -44,7 +44,7 @@ colcon test --packages-select manipulation_skill_server
 colcon test-result --verbose
 ```
 
-The unit tests use fake motion and gripper backends, a fake `move_group` action server and a fake gripper controller, so they need no robot or simulator.
+The unit tests use fake motion and gripper backends, a fake `move_group` action server and a fake gripper, so they need no robot or simulator.
 `test_mtc_motion_backend` plans with MTC on the LWA 4P model of `lwa4p_moveit_config`, with a fake `get_planning_scene` service in place of `move_group`.
 Execution with MTC is checked live, on mock hardware and the simulators.
 

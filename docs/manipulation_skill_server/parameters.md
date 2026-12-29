@@ -21,10 +21,8 @@ The node exits with code 1 if a parameter is missing or invalid.
 | `gripper.force_range_n` | double array | required | `[minimum, maximum]` force of a `Grip` |
 | `gripper.default_force_n` | double | required | Force of a `Grip` with `max_force_n` 0 |
 | `gripper.gap_tolerance_m` | double | 0.002 | How far below a target gap the fingers count as there |
-| `trajectory_gripper.joint_name` | string | required | The joint whose position is the fingertip gap |
-| `trajectory_gripper.action` | string | `gripper_controller/follow_joint_trajectory` | `FollowJointTrajectory` action of the gripper's controller |
-| `trajectory_gripper.speed_mps` | double | 0.05 | Speed of the commanded gap |
-| `trajectory_gripper.empty_gap_m` | double | 0.003 | A grip stopping at or below this gap held nothing |
+| `gripper_command.joint_name` | string | required | The joint whose position is the fingertip gap |
+| `gripper_command.action` | string | `gripper_controller/gripper_cmd` | `GripperCommand` action of the gripper |
 
 The node also needs:
 

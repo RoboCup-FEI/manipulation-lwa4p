@@ -46,43 +46,50 @@ target = width_m, or gripper.open_gap_m if width_m is 0
                                          '--> SUCCESS | CANCELED | EXECUTION_FAILED
 ```
 
-## Trajectory gripper backend
+## Gripper backend
 
-[`TrajectoryGripperBackend`][backend] drives a `JointTrajectoryController` on the gap joint, as the gripper in Isaac Sim has.
-It reads the gap from `joint_states`; a gap older than 1 s counts as unknown.
+[`GripperCommandBackend`][backend] is the only one: every robot backend serves the action `gripper_controller/gripper_cmd` (`control_msgs/GripperCommand`) with the meaning of the real `gripper_node`.
+In Isaac Sim the [gripper adapter][adapter] serves it.
 
-**Close** sends one trajectory to gap 0 with a hold point one hour later, so the fingers keep pressing while the arm moves:
+| Field | Meaning |
+| --- | --- |
+| `command.position` | Target fingertip gap in metres |
+| `command.max_effort` | Positive: grasp with this force. Negative: plain move. 0: the default force |
+| `result.position` | Measured gap |
+| `result.stalled` | An object is held |
+| `result.reached_goal` | The command succeeded |
+
+The gripper detects the object and keeps pressing it after the result, until its next command; a `Release` to the current gap ends the grip.
+
+**Close** sends `width_m` with the force:
 
 ```text
-gap
- ^
- |\
- | \  closing at speed_mps
- |  \________________________  fingers stop: the gap stays within 0.5 mm for 0.3 s
- |                               gap >  empty_gap_m --> SUCCESS, the goal stays active
- |                               gap <= empty_gap_m --> GRIP_FAILED
- +------------------------------------------------------------> t
-    commanded: gap 0 after the travel time, held until +1 h
+SUCCEEDED, stalled ------------------------------> SUCCESS
+SUCCEEDED, not stalled --------------------------> GRIP_FAILED
+ABORTED, the next gap is below width_m ----------> GRIP_FAILED       closed past the object
+ABORTED, wider or unknown gap -------------------> EXECUTION_FAILED  the gripper failed
 ```
 
-- Only gaps received after the command count for the stall.
-- The fingers keep pressing until the next gripper command; a `Release` to the current gap ends the grip.
-- A cancel request, a lost gap or no stall within travel time + 5 s cancels the goal and waits until the controller stops.
+**Open** sends the gap with a negative force; anything but `SUCCEEDED` is `EXECUTION_FAILED`.
 
-**Open** sends one trajectory to the target gap and waits for the controller's result, at most travel time + 5 s.
+- The gap comes from `joint_states`; one older than 1 s counts as unknown.
+- A cancel request, or no result within 30 s, cancels the command.
+  `CANCELED` needs the gripper's confirmation; without it the outcome is `EXECUTION_FAILED`.
 
-The timing values are not parameters; their defaults are in `TrajectoryGripperTiming`.
+The waits are not parameters; their defaults are in `GripperCommandTiming`.
 
 ## Known limits
 
-- This is the only gripper backend.
-  On mock hardware (`GripperActionController`) and the real arm (`gripper_node`, `GripperCommand`) `Grip` and `Release` end with `EXECUTION_FAILED`; the [roadmap](v2_roadmap.md#one-gripper-interface) replaces it with one for `GripperCommand`.
-- A position controller sets no force: `max_force_n` is validated but not applied.
-  In Isaac Sim the finger drive presses with its stiffness times the remaining distance, at most 80 N.
-- The width is not checked: the fingers stopping on anything wider than `empty_gap_m` is `SUCCESS`, whatever `width_m` says.
+- `Grip` needs the fingers more than 1 mm wider than `width_m`: otherwise the gripper only moves, and the result is `GRIP_FAILED`.
+- Mock hardware has no contact, so `Grip` always ends with `GRIP_FAILED` there.
+- Isaac Sim sets no force: `max_force_n` is validated but not applied.
+  The finger drive presses with its stiffness times the remaining distance, at most 80 N.
+- Not tested on the real WSG 50, including how it ends a grasp without an object.
+- The width is not checked: an object of any width is `SUCCESS`, whatever `width_m` says.
 
 [interfaces]: ../../src/manipulation_interfaces/README.md
 [architecture]: architecture.md
 [grip]: ../../src/manipulation_skill_server/include/manipulation_skill_server/grip.hpp
 [release]: ../../src/manipulation_skill_server/include/manipulation_skill_server/release.hpp
-[backend]: ../../src/manipulation_skill_server/include/manipulation_skill_server/trajectory_gripper_backend.hpp
+[backend]: ../../src/manipulation_skill_server/include/manipulation_skill_server/gripper_command_backend.hpp
+[adapter]: ../../src/manipulation_isaac_sim/README.md

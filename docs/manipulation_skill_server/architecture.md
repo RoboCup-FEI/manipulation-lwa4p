@@ -21,12 +21,12 @@ The actions themselves: [GoToPosition][go], [Grip and Release][gripper].
 +--------+---------------------------------+------------------+
          |                                 |
 +--------v------------------+   +----------v-----------------+
-| MtcMotionBackend          |   | TrajectoryGripperBackend   |  _mtc, _gripper
+| MtcMotionBackend          |   | GripperCommandBackend      |  _mtc, _gripper
 |  + TaskSolutionExecutor   |   |                            |
 +---+-------------------+---+   +-----+----------------+-----+
     |                   |             |                |
   move_group:         TF       gripper_controller/   joint_states
-  get_planning_scene           follow_joint_trajectory
+  get_planning_scene           gripper_cmd
   execute_task_solution
 ```
 
@@ -35,7 +35,7 @@ The actions themselves: [GoToPosition][go], [Grip and Release][gripper].
 | `manipulation_skill_server_core` | the three action functions, [`BusyTaskRunner`][runner], the backend interfaces [`MotionBackend`][motion], [`GripperBackend`][gripper_backend] | `manipulation_interfaces` messages only |
 | `manipulation_skill_server_ros` | [`SkillServer`][ros]: parameters, action servers | core, `rclcpp_action` |
 | `manipulation_skill_server_mtc` | [`MtcMotionBackend`][mtc], [`TaskSolutionExecutor`][executor] | core, MoveIt, MTC, TF |
-| `manipulation_skill_server_gripper` | [`TrajectoryGripperBackend`][trajectory_gripper] | core, `control_msgs` |
+| `manipulation_skill_server_gripper` | [`GripperCommandBackend`][gripper_command] | core, `control_msgs` |
 
 The core is tested with fake backends; a new robot or simulator needs only a new backend.
 The details of each class are in its header.
@@ -121,5 +121,5 @@ Wait until `move_group` has them before the first goal.
 [ros]: ../../src/manipulation_skill_server/include/manipulation_skill_server/skill_server_ros.hpp
 [mtc]: ../../src/manipulation_skill_server/include/manipulation_skill_server/mtc_motion_backend.hpp
 [executor]: ../../src/manipulation_skill_server/include/manipulation_skill_server/task_solution_executor.hpp
-[trajectory_gripper]: ../../src/manipulation_skill_server/include/manipulation_skill_server/trajectory_gripper_backend.hpp
+[gripper_command]: ../../src/manipulation_skill_server/include/manipulation_skill_server/gripper_command_backend.hpp
 [polling]: ../../src/manipulation_skill_server/include/manipulation_skill_server/polling.hpp

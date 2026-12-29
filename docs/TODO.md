@@ -25,12 +25,10 @@ It runs in two containers: perception with the behaviour tree, and manipulation.
    `dmitriiognev`
 5. [ ] **Attach the held object in MoveIt** as a collision box ([roadmap](manipulation_skill_server/v2_roadmap.md#held-object-in-the-planning-scene)).
    `dmitriiognev`
-6. [ ] **One gripper interface:** an adapter that serves `GripperCommand` in Isaac Sim ([roadmap](manipulation_skill_server/v2_roadmap.md#one-gripper-interface)).
-   `yomvol`
-7. [ ] **Docker compose** for the demo: our container and the one of the AI team.
+6. [ ] **Docker compose** for the demo: our container and the one of the AI team.
    `docker/Dockerfile.jazzy_correct` and `docker/run_jazzy_hybrid.sh` exist, with Isaac Sim on the host.
    `yomvol`
-8. [ ] **The whole chain** in Isaac Sim, then the video.
+7. [ ] **The whole chain** in Isaac Sim, then the video.
    The demo needs an observation pose, a place pose and a grip force.
 
 Alongside: run `DetectGrasps` on the four instruments of `medical` and record `object_proxy_size` (`meoranka`).
