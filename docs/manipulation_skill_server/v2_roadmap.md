@@ -79,9 +79,11 @@ geometry_msgs/Vector3 object_size       # all zeros: nothing is attached
 Perception measures the box (`object_proxy_pose` and `object_proxy_size` in `SceneGeometry`), and the behaviour tree passes it on.
 `width_m` stays: it is the width where the fingers close, not the size of the object.
 
-**Finding and idea by Claude, not seen in a run yet:** right after `Grip` the box still touches the table, so MoveIt may report a collision and refuse to plan the lift.
-If that happens, shift the whole box up by a parameter, about 10 mm, while it is attached.
-Do not build this before the problem shows up.
+**Seen in a prototype on the old stack** (MoveIt 2.5, Gazebo Classic): right after the grasp the object still touches its support, and the attach failed with a collision until that pair was allowed to collide.
+Touching counts as a collision at the place pose too; the prototype placed the object 3 mm above the surface.
+**Decision** (`dmitriiognev`, 2026-12-30): the server attaches the box shifted up by a parameter, 10 mm at first.
+Otherwise the lift starts in a collision with the table and is not planned, and the server does not know which obstacle is the support to allow the contact.
+If the object is held but the attach fails, `Grip` ends with `EXECUTION_FAILED`, so that the arm does not carry an object the planner does not know.
 
 ## Open
 
@@ -94,8 +96,10 @@ Do not build this before the problem shows up.
 
 ## Backlog: the real arm
 
-Nothing here starts before the demo: the gripper on the real WSG 50, a check of plans against the driver's rules, readiness, the first lab trial, and force (FTM 75).
-`Tomas-Jurov`'s C++ driver will replace the current one but is not published, so its limits and control modes are not worth designing for yet.
+The tasks are in [TODO](../TODO.md#real-arm).
+The demo does not need the real arm.
+Force (FTM 75) comes after these tasks.
+`Tomas-Jurov`'s C++ driver will replace the current one; it is in the branch `cpp-canopen-driver` of his repository, not in `main` (2026-12-29).
 
 ## Dropped
 
