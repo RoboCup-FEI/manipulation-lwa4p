@@ -25,6 +25,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'gripper_adapter_node = manipulation_isaac_sim.gripper_adapter_node:main',
             'make_isaac_urdf = manipulation_isaac_sim.make_isaac_urdf:main',
         ],
     },

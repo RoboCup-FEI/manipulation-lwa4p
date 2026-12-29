@@ -34,7 +34,11 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 - `config/isaac_controllers.yaml`: the controllers of the controller manager inside Isaac Sim, under the names MoveIt uses on every backend.
 - `config/moveit_controllers.yaml`: the arm and the execution settings are the real robot's (`lwa4p_moveit_config`; a test fails when Tomas changes them).
   The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller.
-- `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table` (default `lab`) as `isaac_sim/run.sh --world`.
+- `gripper_adapter_node`: serves `GripperCommand` in front of that controller, with the [meaning of the real `gripper_node`](../../docs/manipulation_skill_server/grip_release.md#gripper-backend); parameters in `config/gripper_adapter.yaml`.
+  - As there, a non-negative `max_effort` grasps only if the target is more than 1 mm below the current gap; otherwise it is a plain move.
+  - A grasp closes until the fingers stop, whatever `command.position` says, and ends with `ABORTED` if they stop at `empty_gap_m` or below.
+  - Stopped means within 0.5 mm for 0.3 s by the stamps of `joint_states`, so a slow simulation does not look like a stall.
+- `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, the gripper adapter, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table` (default `lab`) as `isaac_sim/run.sh --world`.
 
 ### ROS interface
 
@@ -44,6 +48,7 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 | `/joint_states` | `sensor_msgs/JointState` | `joint_state_broadcaster` in Isaac Sim |
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory` | Isaac Sim |
 | `/gripper_controller/follow_joint_trajectory` | `control_msgs/FollowJointTrajectory`, joint `gripper_joint` (fingertip gap) | Isaac Sim |
+| `/gripper_controller/gripper_cmd` | `control_msgs/GripperCommand` | `gripper_adapter_node` |
 | `/robot_description`, TF | | `robot_state_publisher` |
 | `/camera/camera/color/image_raw` | `sensor_msgs/Image`, `rgb8`, 640x480 | Isaac Sim: the wrist D435 ([`isaac_sim/simulation/camera.py`](../../isaac_sim/simulation/camera.py)) |
 | `/camera/camera/aligned_depth_to_color/image_raw` | `sensor_msgs/Image`, `32FC1` in metres, aligned to colour | Isaac Sim |
@@ -77,6 +82,8 @@ colcon test --packages-select manipulation_isaac_sim && colcon test-result --ver
 ```
 
 - `test_isaac_urdf.py`: the URDF preparation, without ROS.
+- `test_gripper_adapter.py`: the logic of the gripper adapter, without ROS.
+- `test_gripper_adapter_ros.py`: the adapter against a fake trajectory controller with fingers.
 - `test_mesh_inertia.py`: the mesh mass properties against closed-form boxes, without ROS.
 - `test_model_contract.py`: the joints, frames, SRDF groups, named states, workspace obstacles, controllers, the links of `link_inertials.yaml` (12 kg arm, valid inertia from Tomas's meshes) and of `collision_overrides.yaml` (each override inside Tomas's shape) our code relies on still exist in Tomas's model.
   After a `main → devel` sync, a failure here means Tomas renamed something; update our side, never his files.

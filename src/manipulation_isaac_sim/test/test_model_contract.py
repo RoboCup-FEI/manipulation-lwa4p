@@ -57,6 +57,13 @@ def test_fingers_mimic_the_gap_joint(urdf):
         assert mimic is not None and mimic.get('joint') == 'gripper_joint', name
 
 
+def test_gripper_adapter_clamps_at_the_joint_limit(urdf):
+    parameters = load_yaml(share('manipulation_isaac_sim', 'config', 'gripper_adapter.yaml'))[
+        'gripper_adapter']['ros__parameters']
+    limit = urdf.find(f"joint[@name='{parameters['joint_name']}']/limit")
+    assert float(limit.get('upper')) == pytest.approx(parameters['max_gap_m'])
+
+
 def test_frames_exist(urdf):
     link_names = {link.get('name') for link in urdf.findall('link')}
     missing = set(FRAMES) - link_names

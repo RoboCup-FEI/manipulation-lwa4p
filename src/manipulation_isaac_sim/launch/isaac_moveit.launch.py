@@ -1,5 +1,5 @@
 """
-ROS side of the Isaac Sim backend: TF, controllers, MoveIt and RViz.
+ROS side of the Isaac Sim backend: TF, controllers, the gripper adapter, MoveIt and RViz.
 
 Start Isaac Sim first (isaac_sim/run.sh); the controller manager runs inside it.
 world:=<name> must match isaac_sim/run.sh --world; config/worlds.yaml says what MoveIt
@@ -78,6 +78,10 @@ def launch_nodes(context):
         package='controller_manager', executable='spawner',
         arguments=[*CONTROLLERS, '--controller-manager', '/controller_manager',
                    '--controller-manager-timeout', CONTROLLER_MANAGER_TIMEOUT_S])
+    gripper_adapter = Node(
+        package=PACKAGE_NAME, executable='gripper_adapter_node', name='gripper_adapter',
+        output='screen',
+        parameters=[os.path.join(share, 'config', 'gripper_adapter.yaml'), sim_time])
     move_group = Node(
         package='moveit_ros_move_group', executable='move_group', output='screen',
         parameters=[moveit_config.to_dict(), sim_time])
@@ -92,7 +96,7 @@ def launch_nodes(context):
                     moveit_config.planning_pipelines,
                     moveit_config.joint_limits, sim_time])
 
-    return [robot_state_publisher, spawner, move_group, rviz]
+    return [robot_state_publisher, spawner, gripper_adapter, move_group, rviz]
 
 
 def generate_launch_description():
