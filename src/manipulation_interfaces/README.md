@@ -18,6 +18,7 @@ The names are hardware-agnostic; robot specifics come from the server configurat
 | `Release` | action | Open the fingers to at least a gap |
 | `TcpCandidate` | message | One candidate TCP pose with a quality estimate |
 | `Outcome` | message | How an action ended: code and readable message |
+| `HoldingState` | message | Whether the gripper holds an object, on the topic `holding_state` |
 
 
 ## GoToPosition
@@ -51,6 +52,7 @@ Widths are fingertip gaps in metres.
 - `Grip`: `width_m` is the expected object width (> 0), `max_force_n` the gripping force (0 = the server's default; otherwise within the gripper's range).
   `SUCCESS` means the fingers stopped on an object, which the gripper now holds; `GRIP_FAILED` means they closed without stopping on one.
   Open the fingers wider than `width_m` first.
+  `object_pose` and `object_size` describe the box of the object; all zeros in `object_size`: nothing is attached.
 - `Release`: `width_m` is the gap to open to (0 = the server's open width; otherwise not above the gripper's maximum).
   `Release` never closes the fingers: if they are already as wide or wider, nothing moves and the result is `SUCCESS`.
 
@@ -63,6 +65,8 @@ A pick from grasp candidates, for example perception's `DetectGrasps` result, ma
 
 The caller owns this sequence; the server never chains actions on its own.
 Neither action has feedback in v1.
+
+**Not in the server yet:** it does not use `object_pose` and `object_size`, does not publish `HoldingState` and never sends `OBJECT_LOST` ([roadmap](../../docs/manipulation_skill_server/v2_roadmap.md#holding-state)).
 
 ## Outcomes and action status
 

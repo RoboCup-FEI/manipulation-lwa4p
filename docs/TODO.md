@@ -12,9 +12,6 @@ It runs in two containers: perception with the behaviour tree, and manipulation.
 
 ## Manipulation, in order
 
-1. [ ] **Interfaces only,** as a small commit of its own: the `Grip` fields `object_pose` and `object_size`, the code `OBJECT_LOST`, the message of the holding topic.
-   `Dima-Kunyov` waits for exactly this; the adapter and the logic behind the interfaces follow in parallel.
-   `dmitriiognev`
 2. [ ] **Holding state** for the behaviour tree, with `OBJECT_LOST` ([roadmap](manipulation_skill_server/v2_roadmap.md#holding-state)).
    `dmitriiognev`
 3. [ ] **Attach the held object in MoveIt** as a collision box ([roadmap](manipulation_skill_server/v2_roadmap.md#held-object-in-the-planning-scene)).
@@ -32,7 +29,7 @@ Alongside: run `DetectGrasps` on the four instruments of `medical` and record `o
 ## AI team
 
 - [ ] `Pivoriy`: the container with perception and the behaviour tree; the bottom of the object box on the support plane.
-- [ ] `Dima-Kunyov`: the behaviour tree for the demo with a fixed arm, on our new interfaces (1).
+- [ ] `Dima-Kunyov`: the behaviour tree for the demo with a fixed arm, on our [new interfaces](../src/manipulation_interfaces/README.md).
 - [ ] `devlogix958`: the ROS part of the middleman and its clients of our three actions.
 
 ## Backlog
