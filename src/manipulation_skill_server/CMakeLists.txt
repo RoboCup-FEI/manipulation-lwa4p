@@ -71,18 +71,18 @@ target_link_libraries(${PROJECT_NAME}_mtc PUBLIC
   tf2::tf2
   tf2_geometry_msgs::tf2_geometry_msgs
   tf2_ros::tf2_ros
+  ${trajectory_msgs_TARGETS}
 )
 set_target_properties(${PROJECT_NAME}_mtc PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The gripper backend on a JointTrajectoryController (Isaac Sim).
+# The gripper backend on a GripperCommand action server.
 add_library(${PROJECT_NAME}_gripper STATIC
-  src/trajectory_gripper_backend.cpp
+  src/gripper_command_backend.cpp
 )
 target_link_libraries(${PROJECT_NAME}_gripper PUBLIC
   ${PROJECT_NAME}_core
   ${control_msgs_TARGETS}
   ${sensor_msgs_TARGETS}
-  ${trajectory_msgs_TARGETS}
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
 )
@@ -134,8 +134,8 @@ if(BUILD_TESTING)
     MOVEIT_PARAMETERS_FILE="${moveit_parameters_file}")
   add_dependencies(test_mtc_motion_backend test_moveit_parameters)
   ament_add_gtest(
-    test_trajectory_gripper_backend test/test_trajectory_gripper_backend.cpp TIMEOUT 120)
-  target_link_libraries(test_trajectory_gripper_backend ${PROJECT_NAME}_gripper)
+    test_gripper_command_backend test/test_gripper_command_backend.cpp TIMEOUT 120)
+  target_link_libraries(test_gripper_command_backend ${PROJECT_NAME}_gripper)
 endif()
 
 ament_package()

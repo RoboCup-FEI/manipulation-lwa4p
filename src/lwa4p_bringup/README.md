@@ -10,8 +10,8 @@ Launch files and robot configuration of the [manipulation skill server](../manip
 The named poses `home`, `work1` and `work2` equal the SRDF states of `lwa4p_moveit_config` on 2026-11-22; they are ours and may change independently of Tomas's SRDF.
 `scan_pose` puts the wrist camera 0.4 m above the tube rack in the lab world, looking down at all 8 caps.
 
-`Grip` and `Release` work only with `backend:=isaac` for now, where `gripper_controller` is a joint trajectory controller.
-On mock hardware and the real arm they end with `EXECUTION_FAILED` and nothing moves (see the [gripper limits](../../docs/manipulation_skill_server/grip_release.md#known-limits) of the skill server).
+`Grip` and `Release` work with `backend:=isaac`; on mock hardware `Grip` always ends with `GRIP_FAILED`.
+With `backend:=real` they move the real WSG 50, which is not tested yet (see the [gripper limits](../../docs/manipulation_skill_server/grip_release.md#known-limits) of the skill server).
 
 ## Launch
 
@@ -55,7 +55,7 @@ ros2 action send_goal /go_to_position manipulation_interfaces/action/GoToPositio
     pose: {position: {z: 0.05}, orientation: {w: 1.0}}}}]}"
 ```
 
-Gripper goals (Isaac Sim; widths in metres):
+Gripper goals (widths in metres):
 
 ```bash
 ros2 action send_goal /release manipulation_interfaces/action/Release "{width_m: 0.0}"   # open to 85 mm

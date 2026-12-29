@@ -55,8 +55,7 @@ skill_server:
       # Equal to the goal tolerance of gripper_joint in Isaac's gripper_controller.
       gap_tolerance_m: 0.002
 
-    # The gripper backend. Isaac Sim: gripper_controller is a JointTrajectoryController on
-    # gripper_joint. Not on mock hardware (GripperActionController) or the real arm
-    # (gripper_node): there Grip and Release end with EXECUTION_FAILED, nothing moves.
-    trajectory_gripper:
+    # The gripper action gripper_controller/gripper_cmd is the same on every backend; its joint
+    # in joint_states is the fingertip gap.
+    gripper_command:
       joint_name: gripper_joint

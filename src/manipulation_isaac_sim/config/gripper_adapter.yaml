@@ -1,0 +1,10 @@
+# The gripper adapter (gripper_adapter_node): GripperCommand in front of the trajectory
+# controller of the simulated WSG 50. Gaps are between the fingertips.
+gripper_adapter:
+  ros__parameters:
+    joint_name: gripper_joint
+    # The upper limit of gripper_joint; a wider command is clamped, as by the real gripper_node.
+    max_gap_m: 0.0895
+    speed_mps: 0.05
+    # Fingers that stop at this gap or below closed without an object.
+    empty_gap_m: 0.003

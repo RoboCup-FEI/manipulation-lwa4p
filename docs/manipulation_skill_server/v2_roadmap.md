@@ -16,26 +16,6 @@ It runs in two containers: perception with the behaviour tree (AI team), and man
 
 ## Next
 
-### One gripper interface
-
-Every backend serves the same action, `gripper_controller/gripper_cmd` (`control_msgs/GripperCommand`), and the server has one gripper backend for it.
-The real `gripper_node` and the mock controller already serve this action.
-In Isaac Sim a small adapter serves it in front of the trajectory controller; the stall detection and the pressing of `TrajectoryGripperBackend` move there, and that backend goes.
-
-The meaning is that of the real `gripper_node`:
-
-| Field | Meaning |
-| --- | --- |
-| `command.position` | Target fingertip gap in metres |
-| `command.max_effort` | Positive: grasp with this force. Negative: plain move. 0: the default force |
-| `result.position` | Measured gap |
-| `result.stalled` | An object is held |
-| `result.reached_goal` | The command succeeded |
-
-- The fingers keep pressing after the result, until the next command.
-- The trajectory controller cannot set a force: the adapter ignores `max_effort` as a force and logs it.
-- Mock hardware has no contact, so it cannot show a successful `Grip`.
-
 ### Holding state
 
 One monitor in the server watches the finger gap from a successful `Grip` until the next `Grip` or `Release`, during goals and between them.
