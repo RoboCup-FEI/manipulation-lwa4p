@@ -119,6 +119,9 @@ It reuses the HCC arena and includes the LWA4P robot
 positioned next to the Siemens NAEOTOM Alpha CT scanner
 and the medical instruments placed on the table.
 
+The arena USD has no physics, so the floor, the table and the wall behind it have their own invisible colliders.
+MoveIt plans around the table and the wall ([`lwa4p_medical.sdf`](../src/manipulation_isaac_sim/worlds/lwa4p_medical.sdf)).
+
 ### Surgical instruments
 
 The scene includes four surgical instrument models:
@@ -162,7 +165,7 @@ ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh --world medical  # the 
 # terminal 2, after "[isaac_sim] launched fully"
 export ROS_DOMAIN_ID=<n>
 source install/setup.bash
-ros2 launch manipulation_isaac_sim isaac_moveit.launch.py
+ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   # world:=medical with run.sh --world medical
 ```
 
 With the ROS side in a container:
