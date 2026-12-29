@@ -12,23 +12,17 @@ It runs in two containers: perception with the behaviour tree, and manipulation.
 
 ## Manipulation, in order
 
-1. [ ] **Pull request** from `server/grip-release-kiss` into `devel`.
-   `dmitriiognev`
-2. [ ] **MoveIt in the `medical` world**, in #13: the table as an obstacle, and `world:=medical` in the README.
-   `isaac_moveit.launch.py` accepts only `lab` and `table`, and reads obstacles only from an SDF file in `lwa4p_gazebo`.
-   It needs a small SDF file with the table in `manipulation_isaac_sim`, a launch file that finds it there, and an entry in `worlds.yaml`.
-   `dmitriiognev`
-3. [ ] **Interfaces only,** as a small commit of its own: the `Grip` fields `object_pose` and `object_size`, the code `OBJECT_LOST`, the message of the holding topic.
+1. [ ] **Interfaces only,** as a small commit of its own: the `Grip` fields `object_pose` and `object_size`, the code `OBJECT_LOST`, the message of the holding topic.
    `Dima-Kunyov` waits for exactly this; the adapter and the logic behind the interfaces follow in parallel.
    `dmitriiognev`
-4. [ ] **Holding state** for the behaviour tree, with `OBJECT_LOST` ([roadmap](manipulation_skill_server/v2_roadmap.md#holding-state)).
+2. [ ] **Holding state** for the behaviour tree, with `OBJECT_LOST` ([roadmap](manipulation_skill_server/v2_roadmap.md#holding-state)).
    `dmitriiognev`
-5. [ ] **Attach the held object in MoveIt** as a collision box ([roadmap](manipulation_skill_server/v2_roadmap.md#held-object-in-the-planning-scene)).
+3. [ ] **Attach the held object in MoveIt** as a collision box ([roadmap](manipulation_skill_server/v2_roadmap.md#held-object-in-the-planning-scene)).
    `dmitriiognev`
-6. [ ] **Docker compose** for the demo: our container and the one of the AI team.
+4. [ ] **Docker compose** for the demo: our container and the one of the AI team.
    `docker/Dockerfile.jazzy_correct` and `docker/run_jazzy_hybrid.sh` exist, with Isaac Sim on the host.
    `yomvol`
-7. [ ] **The whole chain** in Isaac Sim, then the video.
+5. [ ] **The whole chain** in Isaac Sim, then the video.
    The demo needs an observation pose, a place pose and a grip force.
 
 Alongside: run `DetectGrasps` on the four instruments of `medical` and record `object_proxy_size` (`meoranka`).
@@ -36,7 +30,7 @@ Alongside: run `DetectGrasps` on the four instruments of `medical` and record `o
 ## AI team
 
 - [ ] `Pivoriy`: the container with perception and the behaviour tree; the bottom of the object box on the support plane.
-- [ ] `Dima-Kunyov`: the behaviour tree for the demo with a fixed arm, on our new interfaces (3).
+- [ ] `Dima-Kunyov`: the behaviour tree for the demo with a fixed arm, on our new interfaces (1).
 - [ ] `devlogix958`: the ROS part of the middleman and its clients of our three actions.
 
 ## Backlog
