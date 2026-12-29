@@ -11,6 +11,13 @@ float64 width_m
 # The gripping force in newtons; 0 = the server's default.
 # Otherwise within the gripper's range from the server configuration, else INVALID_GOAL.
 float64 max_force_n
+
+# The box of the object, to attach to the gripper in MoveIt: its centre and its size in metres
+# along the axes of `object_pose`. Perception's `object_proxy_pose` and `object_proxy_size` fit here.
+# All zeros in `object_size`: nothing is attached.
+# The server does not use these two fields yet.
+geometry_msgs/PoseStamped object_pose
+geometry_msgs/Vector3 object_size
 ---
 # Result
 

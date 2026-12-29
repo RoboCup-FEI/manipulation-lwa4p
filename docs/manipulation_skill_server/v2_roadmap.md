@@ -51,16 +51,7 @@ A goal that starts after it runs normally, so the behaviour tree can move the ar
 `Release` opens the fingers on purpose and never ends with `OBJECT_LOST`.
 
 **Topic**, as agreed with `Dima-Kunyov` on 2026-12-15 and 2026-12-20: the state and `header.stamp`, nothing else.
-It is published on every change and periodically.
-
-| State | Meaning |
-| --- | --- |
-| `UNKNOWN` | No real measurement yet, or no fresh one; after the start also when the fingers are neither fully open nor fully closed, until a `Release` |
-| `EMPTY` | No object: after `Release` or a failed `Grip`, and after the start when the fingers are fully open or fully closed |
-| `HOLDING` | `Grip` succeeded and the fingers still hold the object |
-| `PART_LOST` | The object was held and is gone; stays until the next `Grip` or `Release` |
-
-`header.stamp` is the time of the measurement; an old measurement is never published with a new stamp.
+The states are in [`HoldingState.msg`](../../src/manipulation_interfaces/msg/HoldingState.msg).
 In Isaac Sim the source is the finger gap in `joint_states`; the gripper backend has to keep the stamp of that message, which it drops today.
 
 **Together with the AI team:** their client treats an unknown outcome code as an unconfirmed stop and blocks.
@@ -69,12 +60,7 @@ It must know `OBJECT_LOST` before they switch to a server that sends it.
 ### Held object in the planning scene
 
 After a successful `Grip` the server attaches the object to the gripper, so that MoveIt plans around it; `Release` or the loss of the object detaches it.
-The shape is a collision box, which comes with two new fields of the `Grip` goal:
-
-```text
-geometry_msgs/PoseStamped object_pose   # centre of the box
-geometry_msgs/Vector3 object_size       # all zeros: nothing is attached
-```
+The shape is a collision box from the `object_pose` and `object_size` fields of the `Grip` goal.
 
 Perception measures the box (`object_proxy_pose` and `object_proxy_size` in `SceneGeometry`), and the behaviour tree passes it on.
 `width_m` stays: it is the width where the fingers close, not the size of the object.

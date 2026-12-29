@@ -23,6 +23,10 @@ uint8 PLANNING_FAILED=20
 # Grip only: the grip finished, but there is no evidence of an object between the fingers.
 uint8 GRIP_FAILED=30
 
+# GoToPosition only: the held object was lost during the goal, and the server stopped the arm.
+# The server does not send this code yet.
+uint8 OBJECT_LOST=31
+
 # The arm or the gripper failed while executing a command; the arm may be anywhere on the path.
 uint8 EXECUTION_FAILED=40
 
