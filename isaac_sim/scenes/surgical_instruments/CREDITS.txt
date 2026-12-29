@@ -1,0 +1,17 @@
+Credit lines for Surgical Instruments (CC BY 4.0). Copy the lines for the models you use.
+
+"Instrument Tray" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Scalpel" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Hemostat" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Surgical Scissors" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Tissue Forceps" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Needle Holder" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Towel Clamp" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Sponge Forceps" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Retractor" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Kidney Dish" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Suture Needle" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Mayo Stand" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+
+If you use the whole pack, one line is enough:
+"Surgical Instruments" by vinish.dev (https://vinish.dev/free-3d-models/surgical-instruments/), CC BY 4.0

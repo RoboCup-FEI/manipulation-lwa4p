@@ -48,7 +48,7 @@ def prepare_urdf(urdf_xml: str, resolve_package: Callable[[str], str]) -> Elemen
             root.remove(element)
     remove_workspace_obstacles(root)
     for mesh in root.iter('mesh'):
-        mesh.set('filename', resolve_mesh_path(mesh.get('filename', ''), resolve_package))
+        mesh.set('filename', resolve_path(mesh.get('filename', ''), resolve_package))
     for link_name in massless_connector_links(root) + massless_collision_links(root):
         _add_connector_inertial(root.find(f"link[@name='{link_name}']"))
     return root
@@ -342,15 +342,15 @@ def _add_connector_inertial(link: ElementTree.Element) -> None:
     ElementTree.SubElement(inertial, 'inertia', inertia)
 
 
-def resolve_mesh_path(filename: str, resolve_package: Callable[[str], str]) -> str:
-    """Convert a package:// or file:// mesh URI to an absolute file path."""
+def resolve_path(filename: str, resolve_package: Callable[[str], str]) -> str:
+    """Convert a package:// or file:// URI to an absolute file path."""
     if filename.startswith(PACKAGE_PREFIX):
         package, _, relative_path = filename[len(PACKAGE_PREFIX):].partition('/')
         return os.path.join(resolve_package(package), relative_path)
     if filename.startswith(FILE_PREFIX):
         return filename[len(FILE_PREFIX):]
     if not os.path.isabs(filename):
-        raise ValueError(f'mesh path is neither a URI nor absolute: {filename!r}')
+        raise ValueError(f'path is neither a URI nor absolute: {filename!r}')
     return filename
 
 

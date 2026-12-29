@@ -2,7 +2,7 @@
 # Start the Isaac Sim backend: get the robot files generated from Tomas's model, then run
 # sim.py with Isaac Sim's own Python and its bundled ROS 2 Jazzy libraries.
 #
-# Usage: ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh [--world lab|table] [--headless]
+# Usage: ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh [--world lab|table|arena|medical] [--headless]
 #        [--max-time S]
 # ISAAC_INERTIALS=urdf keeps the arm masses of Tomas's model instead of the datasheet masses
 # (make_isaac_urdf --inertials); with the hybrid container, set it for run_jazzy_hybrid.sh.

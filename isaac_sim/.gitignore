@@ -1,2 +1,5 @@
 # generated URDF and the USD import cache
 .cache/
+
+# Legacy NVIDIA Isaac for Healthcare asset link
+scenes/i4h

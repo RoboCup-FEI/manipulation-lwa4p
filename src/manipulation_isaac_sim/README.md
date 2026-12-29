@@ -12,7 +12,8 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
   `robot_state_publisher`, MoveIt and the Isaac importer all use it.
 - `config/worlds.yaml`: what MoveIt sees in each Isaac Sim world.
   In `lab` it keeps the obstacles, as on the real robot.
-  In `table` the launch file removes them from the parsed URDF and adds the static models of `lwa4p_gazebo/worlds/lwa4p_table_gz.sdf` as `obstacle_*` links instead, with their collisions against each other and the mounted base disabled in the SRDF, as Tomas's SRDF does for his.
+  In `table` and `medical` the launch file removes them from the parsed URDF and adds the static models of the world's SDF file as `obstacle_*` links instead, with their collisions against each other and the mounted base disabled in the SRDF, as Tomas's SRDF does for his.
+  `table` uses Tomas's `lwa4p_gazebo/worlds/lwa4p_table_gz.sdf`, `medical` our [`worlds/lwa4p_medical.sdf`](worlds/lwa4p_medical.sdf) with the table and the wall behind it.
   They are never switched off through the xacro argument `workspace_obstacles`, which would also swap the base column for a Gazebo workaround.
 - `make_isaac_urdf`: writes the robot files for the Isaac Sim side into one directory: the URDF for the Isaac URDF importer, copies of its meshes, `isaac_controllers.yaml` and a `manifest.json`.
   The directory is self-contained, so Isaac Sim reads it without ROS, also when the ROS side runs in a container (`docker/run_jazzy_hybrid.sh`).
@@ -34,7 +35,7 @@ The Isaac Sim side (the simulator process, physics, scene) lives in [`isaac_sim/
 - `config/isaac_controllers.yaml`: the controllers of the controller manager inside Isaac Sim, under the names MoveIt uses on every backend.
 - `config/moveit_controllers.yaml`: the arm and the execution settings are the real robot's (`lwa4p_moveit_config`; a test fails when Tomas changes them).
   The gripper is a trajectory controller on `gripper_joint`, where the real robot has `GripperCommand`: Isaac Sim ships no gripper action controller.
-- `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table` (default `lab`) as `isaac_sim/run.sh --world`.
+- `launch/isaac_moveit.launch.py`: `robot_state_publisher`, the controller spawner, `move_group` and RViz, all with `use_sim_time`; `world:=lab|table|medical` (default `lab`) as `isaac_sim/run.sh --world`.
 
 ### ROS interface
 
@@ -65,7 +66,7 @@ colcon build --symlink-install   # in the repository root
 ISAACSIM_PATH=<Isaac Sim 6.2 directory> isaac_sim/run.sh
 # terminal 2, after the simulator prints "[isaac_sim] running"
 source install/setup.bash
-ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   # world:=table with run.sh --world table
+ros2 launch manipulation_isaac_sim isaac_moveit.launch.py   # world:=table or medical as run.sh --world
 ```
 
 Use the same `ROS_DOMAIN_ID` in both terminals.

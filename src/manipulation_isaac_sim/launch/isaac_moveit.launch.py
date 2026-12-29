@@ -32,8 +32,7 @@ def descriptions_for(world: dict, urdf_xml: str, srdf_xml: str) -> tuple[str, st
     if not world['workspace_obstacles'] and not isaac_urdf.remove_workspace_obstacles(root):
         raise RuntimeError('the robot description has no workspace obstacles to remove')
     if world.get('sdf_obstacles'):
-        sdf_path = os.path.join(get_package_share_directory('lwa4p_gazebo'),
-                                world['sdf_obstacles'])
+        sdf_path = isaac_urdf.resolve_path(world['sdf_obstacles'], get_package_share_directory)
         with open(sdf_path, encoding='utf-8') as file:
             added = isaac_urdf.add_sdf_obstacles(root, file.read())
         if not added:

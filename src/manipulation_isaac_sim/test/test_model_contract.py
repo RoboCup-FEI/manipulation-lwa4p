@@ -103,7 +103,9 @@ def test_worlds_name_their_moveit_obstacles(urdf):
     for name, world in worlds.items():
         assert world['workspace_obstacles'] or world.get('sdf_obstacles'), name
         if world.get('sdf_obstacles'):
-            with open(share('lwa4p_gazebo', world['sdf_obstacles']), encoding='utf-8') as file:
+            path = isaac_urdf.resolve_path(
+                world['sdf_obstacles'], get_package_share_directory)
+            with open(path, encoding='utf-8') as file:
                 added = isaac_urdf.add_sdf_obstacles(copy.deepcopy(urdf), file.read())
             assert added, f'{name}: {world["sdf_obstacles"]} has no static models'
 
