@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- The obstacles of the Isaac Sim medical world for MoveIt, in the arm's world frame: the same
+     boxes as the table and wall colliders in isaac_sim/scenes/lwa4p_medical.usda. -->
+<sdf version="1.9">
+  <world name="lwa4p_medical">
+    <model name="ct_table"><static>true</static><pose>0.3975 0.004 -0.125 0 0 0</pose><link name="l">
+      <collision name="c"><geometry><box><size>1.195 0.8 0.038</size></box></geometry></collision></link></model>
+    <model name="wall"><static>true</static><pose>0 0.523 0.366 0 0 0</pose><link name="l">
+      <collision name="c"><geometry><box><size>2.4 0.15 3.0</size></box></geometry></collision></link></model>
+  </world>
+</sdf>

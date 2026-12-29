@@ -51,7 +51,7 @@ def test_mesh_uris_become_absolute_paths():
 
 def test_relative_mesh_path_is_rejected():
     with pytest.raises(ValueError):
-        isaac_urdf.resolve_mesh_path('meshes/base.stl', resolve)
+        isaac_urdf.resolve_path('meshes/base.stl', resolve)
 
 
 def test_meshes_are_bundled_below_their_common_directory():

@@ -4,14 +4,19 @@
 # workspace_obstacles: keep Tomas's measured lab obstacles in the robot description, so
 # MoveIt plans around them as on the real robot. Isaac Sim never imports them: the world
 # has the same objects as rigid bodies (see isaac_urdf.remove_workspace_obstacles).
-# sdf_obstacles: an SDF world in lwa4p_gazebo whose static models become obstacles for
-# MoveIt (isaac_urdf.add_sdf_obstacles): the file the world USD was converted from.
+# sdf_obstacles: a package:// URI of an SDF world whose static models become obstacles for
+# MoveIt (isaac_urdf.add_sdf_obstacles).
 lab:
   # The lab world is the scanned lab: the table, the T-profile frame, the cap dispenser and
   # the tube racks at the poses of the obstacles.
   workspace_obstacles: true
 table:
   # Tomas's table world has none of the lab's objects; MoveIt sees its own static models:
-  # the floor, the stand and the two bins.
+  # the floor, the stand and the two bins. The world USD was converted from this file.
   workspace_obstacles: false
-  sdf_obstacles: worlds/lwa4p_table_gz.sdf
+  sdf_obstacles: package://lwa4p_gazebo/worlds/lwa4p_table_gz.sdf
+medical:
+  # The arm on the CT operator table of the arena: MoveIt sees the table and the wall behind
+  # it. The instruments are objects to grasp, not obstacles.
+  workspace_obstacles: false
+  sdf_obstacles: package://manipulation_isaac_sim/worlds/lwa4p_medical.sdf
