@@ -5,7 +5,7 @@
 # Build from the repository root; rebuild when a package.xml gains a dependency:
 #   docker build -f docker/Dockerfile.jazzy_correct -t lwa4p:jazzy .
 #   docker/run_jazzy_hybrid.sh
-FROM osrf/ros:jazzy-desktop-full
+FROM ros:jazzy
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
